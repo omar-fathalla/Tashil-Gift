@@ -964,6 +964,23 @@ page, and replace it with Flutter's version once it lands.
 | Rich tooltip (subhead, buttons, transient and persistent, dynamic placement) | `RichTooltip` in `widgets/tooltips.dart`, on the official `RawTooltip` and `OverlayPortal` | m3.material.io/components/tooltips/guidelines |
 | Menu gaps, vibrant colour style, selected highlight | `groupedMenuChildren`, `MenuOption` in `widgets/menus.dart`, composed from the official `MenuAnchor` + `MenuItemButton` | m3.material.io/components/menus/guidelines |
 
+## Admin side (TAG-331)
+The admin dashboard and the admin sign-in wear this kit through
+`lib/core/theme/admin_theme.dart`: `AdminTheme` (purple `baselineSeed`, light
+and dark, plus `M3Scope`, so kit widgets work inside admin pages).
+
+- Open an admin page with `adminRoute(...)`. A plain `MaterialPageRoute` opens
+  above the theme and shows the old look.
+- A widget shared with the portals or the rep link changes its look only when
+  `AdminScope.of(context)` is true.
+- Page titles: `AdminPageHeader`.
+- Receipts and reports are shared with the portals (TAG-332). Their text goes
+  through `adminText` / `adminStyle` and their colours through `adminColors`
+  (`lib/core/theme/admin_look.dart`): M3 roles on the admin side, the exact old
+  values in the portals.
+- Number cards: `AdminStatCard`, in a grid whose `mainAxisExtent` is
+  `AdminStatCard.heightOf(context)`.
+
 ## Adding a component
 1. Check it exists in M3 (m3.material.io) and in Flutter's Material library.
 2. If it needs a project-wide default, change `app_theme.dart`, not the screen.

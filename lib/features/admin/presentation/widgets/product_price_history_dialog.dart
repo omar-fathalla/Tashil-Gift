@@ -1,12 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../../core/widgets/interactive_receipt_viewer_dialog.dart';
 import '../../domain/chain_product_model.dart';
+import '../../../../core/theme/admin_look.dart';
 
 void showProductPriceHistoryDialog({
   required BuildContext context,
@@ -56,8 +56,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = adminColors(context);
     final strings = AppStrings.of(ref);
     final activeCountry = ref.watch(activeCountryProvider);
     final currency = activeCountry.currencySymbol;
@@ -67,7 +66,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
     final product = widget.product;
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor: cs.surface,
       surfaceTintColor: Colors.transparent,
       insetPadding: EdgeInsets.symmetric(
@@ -83,7 +82,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: cs.surface,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,7 +111,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                       children: [
                         Text(
                           product.name,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             color: cs.onSurface,
@@ -128,7 +128,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                               const SizedBox(width: 4),
                               Text(
                                 product.barcode,
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 12,
                                   color: cs.onSurfaceVariant,
                                   fontWeight: FontWeight.w600,
@@ -140,11 +141,12 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
                                 color: cs.secondaryContainer,
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
                                 product.brand,
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: cs.onSecondaryContainer,
@@ -185,7 +187,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: cs.errorContainer,
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: cs.error.withValues(alpha: 0.3), width: 1.2),
                                 ),
                                 child: Row(
@@ -205,7 +207,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                         children: [
                                           Text(
                                             isAr ? 'إنذار كسر سعر لمنافس (سعر أرخص من أسواق فتح الله)' : 'Competitor Price Threat Detected',
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 13,
                                               fontWeight: FontWeight.bold,
                                               color: cs.onErrorContainer,
@@ -215,7 +218,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                             isAr
                                                 ? 'سلسلة «${product.cheapestCompetitorName}» تبيع هذا الصنف بسعر ${product.minPrice.toStringAsFixed(product.minPrice == product.minPrice.roundToDouble() ? 0 : 2)} $currency (أرخص من فتح الله بـ ${product.competitorUnderpricedDiff.toStringAsFixed(1)} $currency بنسبة -${product.competitorUnderpricedPercent.toStringAsFixed(0)}%)'
                                                 : '«${product.cheapestCompetitorName}» is selling at ${product.minPrice.toStringAsFixed(2)} $currency (Cheaper than Fathalla by ${product.competitorUnderpricedDiff.toStringAsFixed(1)} $currency, -${product.competitorUnderpricedPercent.toStringAsFixed(0)}%)',
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 11.5,
                                               color: cs.onErrorContainer.withValues(alpha: 0.85),
                                             ),
@@ -234,7 +238,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: cs.primaryContainer,
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: cs.primary.withValues(alpha: 0.3), width: 1.2),
                                 ),
                                 child: Row(
@@ -254,7 +258,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                         children: [
                                           Text(
                                             isAr ? 'أسواق فتح الله هي الأرخص في السوق لهذا الصنف!' : 'Fathalla Markets has the Best Price in Market!',
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 13,
                                               fontWeight: FontWeight.bold,
                                               color: cs.onPrimaryContainer,
@@ -264,7 +269,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                             isAr
                                                 ? 'سعر فتح الله (${(product.fathallaPrice ?? 0.0).toStringAsFixed((product.fathallaPrice ?? 0.0) == (product.fathallaPrice ?? 0.0).roundToDouble() ? 0 : 2)} $currency) يتفوق على كافة السلاسل المنافسة.'
                                                 : 'Fathalla price (${(product.fathallaPrice ?? 0.0).toStringAsFixed(2)} $currency) outperforms all competitor chains.',
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 11.5,
                                               color: cs.onPrimaryContainer.withValues(alpha: 0.85),
                                             ),
@@ -339,7 +345,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                       const SizedBox(width: 6),
                                       Text(
                                         isAr ? 'تسعير السلاسل والمؤسسات التجارية المعتمدة:' : 'Enterprise Retail Chains Pricing:',
-                                        style: GoogleFonts.cairo(
+                                        style: adminText(
+                                          context,
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.bold,
                                           color: cs.onSurface,
@@ -379,7 +386,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                             padding: const EdgeInsets.all(12),
                                             decoration: BoxDecoration(
                                               color: cardBg,
-                                              borderRadius: BorderRadius.circular(14),
+                                              borderRadius: BorderRadius.circular(12),
                                               border: Border.all(color: borderColor, width: isCheapest ? 1.5 : 1),
                                             ),
                                             child: Column(
@@ -395,7 +402,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                                         children: [
                                                           Text(
                                                             chainSum.chainName,
-                                                            style: GoogleFonts.cairo(
+                                                            style: adminText(
+                                                              context,
                                                               fontWeight: FontWeight.bold,
                                                               fontSize: 12,
                                                               color: cs.onSurface,
@@ -407,7 +415,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                                               product.latestPosNameByChain[chainSum.chainName]!.isNotEmpty) ...[
                                                             Text(
                                                               product.latestPosNameByChain[chainSum.chainName]!,
-                                                              style: GoogleFonts.cairo(
+                                                              style: adminText(
+                                                                context,
                                                                 fontSize: 9.5,
                                                                 color: cs.onSurfaceVariant.withValues(alpha: 0.8),
                                                               ),
@@ -430,7 +439,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                                     if (chainSum.isOnPromotion && chainSum.regularUnitPrice > chainSum.netUnitPrice) ...[
                                                       Text(
                                                         '${chainSum.regularUnitPrice.toStringAsFixed(chainSum.regularUnitPrice == chainSum.regularUnitPrice.roundToDouble() ? 0 : 2)} $currency',
-                                                        style: GoogleFonts.cairo(
+                                                        style: adminText(
+                                                          context,
                                                           fontSize: 11,
                                                           decoration: TextDecoration.lineThrough,
                                                           color: cs.error.withValues(alpha: 0.8),
@@ -440,14 +450,15 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                                     ],
                                                     Text(
                                                       chainSum.netUnitPrice.toStringAsFixed(chainSum.netUnitPrice == chainSum.netUnitPrice.roundToDouble() ? 0 : 2),
-                                                      style: GoogleFonts.cairo(
+                                                      style: adminText(
+                                                        context,
                                                         fontSize: 18,
                                                         fontWeight: FontWeight.w900,
                                                         color: isCheapest ? cs.primary : cs.onSurface,
                                                       ),
                                                     ),
                                                     const SizedBox(width: 4),
-                                                    Text(currency, style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: cs.primary)),
+                                                    Text(currency, style: adminText(context, fontSize: 10, fontWeight: FontWeight.bold, color: cs.primary)),
                                                   ],
                                                 ),
                                                 if (chainSum.isOnPromotion) ...[
@@ -462,14 +473,14 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                                                       chainSum.discountPercent > 0
                                                           ? 'خصم ${chainSum.discountPercent.toStringAsFixed(0)}%'
                                                           : 'وفر ${chainSum.unitDiscount.toStringAsFixed(0)} $currency',
-                                                      style: GoogleFonts.cairo(fontSize: 9, fontWeight: FontWeight.bold, color: cs.primary),
+                                                      style: adminText(context, fontSize: 9, fontWeight: FontWeight.bold, color: cs.primary),
                                                     ),
                                                   ),
                                                 ],
                                                 const SizedBox(height: 6),
                                                 Text(
                                                   '${chainSum.totalScans} ${isAr ? "رصد" : "scans"} (${chainSum.totalQuantity} ${isAr ? "قطعة" : "pcs"})',
-                                                  style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+                                                  style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
                                                 ),
                                               ],
                                             ),
@@ -516,8 +527,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                             unselectedLabelColor: cs.onSurfaceVariant,
                             indicatorColor: cs.primary,
                             indicatorWeight: 3,
-                            labelStyle: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
-                            unselectedLabelStyle: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 13),
+                            labelStyle: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
+                            unselectedLabelStyle: adminText(context, fontWeight: FontWeight.w600, fontSize: 13),
                             tabs: [
                               Tab(
                                 icon: const Icon(Icons.timeline_rounded, size: 18),
@@ -562,7 +573,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                   FilledButton.tonalIcon(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded, size: 18),
-                    label: Text(strings.close, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                    label: Text(strings.close, style: adminText(context, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
@@ -583,7 +594,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
             padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
             child: Text(
               isAr ? 'لا توجد تقلبات سعرية مسجلة' : 'No price fluctuations recorded',
-              style: GoogleFonts.cairo(color: cs.onSurfaceVariant),
+              style: adminText(context, color: cs.onSurfaceVariant),
             ),
           ),
         ),
@@ -641,10 +652,10 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
               children: [
                 Row(
                   children: [
-                    Text(
+                    Flexible(child: Text(
                       entry.storeChain,
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
-                    ),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
+                    )),
                     if (isLatest) ...[
                       const SizedBox(width: 8),
                       Container(
@@ -655,7 +666,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                         ),
                         child: Text(
                           isAr ? 'السعر الساري' : 'Active Price',
-                          style: GoogleFonts.cairo(fontSize: 9, color: cs.onPrimary, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 9, color: cs.onPrimary, fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
@@ -668,7 +679,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                     const SizedBox(width: 4),
                     Text(
                       entry.receiptDate.isNotEmpty ? entry.receiptDate : (isAr ? 'غير محدد' : 'N/A'),
-                      style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -684,7 +695,8 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                   if (entry.hasDiscount && entry.effectiveOriginalPrice > entry.price) ...[
                     Text(
                       '${entry.effectiveOriginalPrice.toStringAsFixed(entry.effectiveOriginalPrice == entry.effectiveOriginalPrice.roundToDouble() ? 0 : 2)} $currency',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         decoration: TextDecoration.lineThrough,
                         color: cs.error.withValues(alpha: 0.8),
@@ -694,14 +706,14 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
                   ],
                   Text(
                     '${entry.price.toStringAsFixed(entry.price == entry.price.roundToDouble() ? 0 : 2)} $currency',
-                    style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold, color: cs.primary),
+                    style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold, color: cs.primary),
                   ),
                 ],
               ),
               if (entry.hasDiscount)
                 Text(
                   isAr ? 'عرض ترويجي' : 'Promotional Offer',
-                  style: GoogleFonts.cairo(fontSize: 10, color: cs.primary, fontWeight: FontWeight.bold),
+                  style: adminText(context, fontSize: 10, color: cs.primary, fontWeight: FontWeight.bold),
                 ),
             ],
           ),
@@ -724,7 +736,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
             padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
             child: Text(
               strings.noProductsInDatabase,
-              style: GoogleFonts.cairo(color: cs.onSurfaceVariant),
+              style: adminText(context, color: cs.onSurfaceVariant),
             ),
           ),
         ),
@@ -772,17 +784,17 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
               children: [
                 Text(
                   '${entry.storeChain} ${entry.branchName.isNotEmpty ? "• ${entry.branchName}" : ""}',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 13),
+                  style: adminText(context, fontWeight: FontWeight.w600, fontSize: 13),
                 ),
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    Text(entry.receiptDate, style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant)),
+                    Text(entry.receiptDate, style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant)),
                     const SizedBox(width: 10),
-                    Text('#${entry.receiptNumber}', style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant)),
+                    Text('#${entry.receiptNumber}', style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant)),
                     if (entry.quantity > 1) ...[
                       const SizedBox(width: 10),
-                      Text('(${entry.quantity} ${isAr ? "قطع" : "pcs"})', style: GoogleFonts.cairo(fontSize: 11, color: cs.primary, fontWeight: FontWeight.bold)),
+                      Text('(${entry.quantity} ${isAr ? "قطع" : "pcs"})', style: adminText(context, fontSize: 11, color: cs.primary, fontWeight: FontWeight.bold)),
                     ],
                   ],
                 ),
@@ -791,7 +803,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
           ),
           Text(
             '${entry.price.toStringAsFixed(entry.price == entry.price.roundToDouble() ? 0 : 2)} $currency',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14, color: cs.primary),
+            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14, color: cs.primary),
           ),
           if (entry.receiptImageUrl.isNotEmpty) ...[
             const SizedBox(width: 8),
@@ -832,7 +844,7 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(icon, color: color, size: 18),
         ),
@@ -843,16 +855,16 @@ class _ProductPriceHistoryDialogState extends ConsumerState<ProductPriceHistoryD
           children: [
             Text(
               label,
-              style: GoogleFonts.cairo(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: adminText(context, fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             Text(
               value,
-              style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: color),
+              style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: color),
             ),
             if (subtext.isNotEmpty)
               Text(
                 subtext,
-                style: GoogleFonts.cairo(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+                style: adminText(context, fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
               ),
           ],
         ),

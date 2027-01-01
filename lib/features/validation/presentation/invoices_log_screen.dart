@@ -11,7 +11,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:csv/csv.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import '../domain/campaign_menu_count.dart';
@@ -22,6 +21,9 @@ import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/services/live_pace.dart';
 import '../../../core/services/newest_first_source.dart';
+import '../../../core/theme/admin_theme.dart';
+import '../../../core/widgets/admin_scope.dart';
+import '../../../core/widgets/admin_stat_card.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
@@ -61,6 +63,7 @@ import '../../games/presentation/spin_the_wheel_screen.dart';
 import '../../games/presentation/scratch_card_screen.dart';
 import '../../games/presentation/direct_gift_claim_screen.dart';
 import '../../admin/presentation/ai_brain_rules_screen.dart';
+import '../../../core/theme/admin_look.dart';
 
 enum DateFilterType { all, today, thisMonth, custom }
 
@@ -97,6 +100,9 @@ class InvoicesLogScreen extends ConsumerStatefulWidget {
 }
 
 class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with LivePace {
+  /// The admin side has its own look; the portals keep theirs (TAG-332).
+  bool get _admin => AdminScope.of(context);
+
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
@@ -1172,7 +1178,8 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
           ),
           title: Text(
             strings.confirmDeleteInvoiceTitle,
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontWeight: FontWeight.bold,
               fontSize: 18,
               color: colorScheme.onSurface,
@@ -1195,22 +1202,23 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                   children: [
                     Text(
                       '#$receiptNumber',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                     ),
                     Text(
                       '$totalValue $currencySymbol',
-                      style: TextStyle(
+                      style: adminStyle(context, TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                         color: colorScheme.primary,
-                      ),
+                      )),
                     ),
                   ],
                 ),
               ),
               Text(
                 strings.confirmDeleteInvoiceMsg,
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 13,
                   color: colorScheme.onSurfaceVariant,
                   height: 1.5,
@@ -1224,7 +1232,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogCtx, false),
-              child: Text(strings.cancelBtn, style: GoogleFonts.cairo()),
+              child: Text(strings.cancelBtn, style: adminText(context)),
             ),
             FilledButton.icon(
               style: FilledButton.styleFrom(
@@ -1237,7 +1245,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
               icon: const Icon(Icons.delete_rounded, size: 18),
               label: Text(
                 strings.deleteInvoiceBtn,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -1311,7 +1319,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white),
+              Icon(Icons.check_circle_rounded, color: _admin ? colorScheme.onInverseSurface : Colors.white),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1321,7 +1329,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
               ),
             ],
           ),
-          backgroundColor: colorScheme.onTertiaryFixedVariant,
+          backgroundColor: _admin ? null : colorScheme.onTertiaryFixedVariant,
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 4),
         ),
@@ -1333,12 +1341,12 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.error_outline_rounded, color: Colors.white),
+              Icon(Icons.error_outline_rounded, color: _admin ? colorScheme.onInverseSurface : Colors.white),
               const SizedBox(width: 10),
               Expanded(child: Text(strings.invoiceDeletedError)),
             ],
           ),
-          backgroundColor: colorScheme.error,
+          backgroundColor: _admin ? null : colorScheme.error,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1417,11 +1425,11 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                 children: [
                   Text(
                     '${strings.recheckInvoiceAction} (#$receiptNumber)',
-                    style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   Text(
                     isAr ? 'اختر أسلوب إعادة التحقق بعد تحديث الشروط أو الكتالوج:' : 'Select re-verification mode:',
-                    style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+                    style: adminStyle(context, TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant)),
                   ),
                 ],
               ),
@@ -1474,11 +1482,11 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                               Flexible(
                                 child: Text(
                                   strings.quickRecheckTitle,
-                                  style: TextStyle(
+                                  style: adminStyle(context, TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.bold,
                                     color: colorScheme.onSecondaryContainer,
-                                  ),
+                                  )),
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -1490,7 +1498,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                                 ),
                                 child: Text(
                                   isAr ? '⚡ فوري' : '⚡ Instant',
-                                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
+                                  style: adminStyle(context, TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer)),
                                 ),
                               ),
                             ],
@@ -1500,7 +1508,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                             isAr
                                 ? 'إعادة التحقق الذكي الفوري من شروط الحملة وعروض الشركة المرتبطة وفق القواعد'
                                 : strings.quickRecheckSubtitle,
-                            style: TextStyle(fontSize: 11, color: colorScheme.onSecondaryContainer, height: 1.3),
+                            style: adminStyle(context, TextStyle(fontSize: 11, color: colorScheme.onSecondaryContainer, height: 1.3)),
                           ),
                         ],
                       ),
@@ -1559,11 +1567,11 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                                 Flexible(
                                   child: Text(
                                     strings.fullAiRecheckTitle,
-                                    style: TextStyle(
+                                    style: adminStyle(context, TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.bold,
                                       color: colorScheme.onSurface,
-                                    ),
+                                    )),
                                   ),
                                 ),
                                 const SizedBox(width: 6),
@@ -1575,7 +1583,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                                   ),
                                   child: Text(
                                     AiConfig.fastTierModel,
-                                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                                    style: adminStyle(context, TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: colorScheme.primary)),
                                   ),
                                 ),
                               ],
@@ -1587,11 +1595,11 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                                       ? 'إعادة قراءة صورة الفاتورة بالكامل بذكاء ${AiConfig.fastTierModel} والتحقق الشامل من كافة عروض الشركة'
                                       : strings.fullAiRecheckSubtitle)
                                   : (isAr ? 'غير متاح: لا توجد صورة مرفقة لهذه الفاتورة' : 'Not available: No image attached'),
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontSize: 11,
                                 color: hasImage ? colorScheme.onSurfaceVariant : colorScheme.error,
                                 height: 1.3,
-                              ),
+                              )),
                             ),
                           ],
                         ),
@@ -1645,11 +1653,11 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                                 Flexible(
                                   child: Text(
                                     isAr ? 'تشخيص في استوديو عقل الذكاء الاصطناعي' : 'Diagnose in AI Brain Studio',
-                                    style: TextStyle(
+                                    style: adminStyle(context, TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.bold,
                                       color: colorScheme.primary,
-                                    ),
+                                    )),
                                   ),
                                 ),
                                 const SizedBox(width: 6),
@@ -1661,7 +1669,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                                   ),
                                   child: Text(
                                     isAr ? '🧠 تفاعلي' : '🧠 Co-Pilot',
-                                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                                    style: adminStyle(context, TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: colorScheme.primary)),
                                   ),
                                 ),
                               ],
@@ -1671,7 +1679,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
                               isAr
                                   ? 'فتح شات تفاعلي مباشر مع ${AiConfig.fastTierModel} لتشخيص سبب الرفض وتدريب الذكاء فوراً واعتماد المعيار'
                                   : 'Interactive chat with ${AiConfig.fastTierModel} to diagnose rejections and deploy new directives',
-                              style: TextStyle(fontSize: 11, color: colorScheme.onPrimaryFixedVariant, height: 1.3),
+                              style: adminStyle(context, TextStyle(fontSize: 11, color: colorScheme.onPrimaryFixedVariant, height: 1.3)),
                             ),
                           ],
                         ),
@@ -1725,15 +1733,16 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
 ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مستخرجة'}
 ''';
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AiBrainRulesScreen(
+    Widget studio(BuildContext _) => AiBrainRulesScreen(
           initialTabIndex: 1, // Open AI Brain Co-Pilot Studio Tab directly
           initialInvoiceContext: invoiceContext,
           initialInvoiceImageUrl: imageUrls.firstOrNull,
           initialInvoiceImageUrls: imageUrls.isNotEmpty ? imageUrls : null,
-        ),
-      ),
+        );
+    Navigator.of(context).push(
+      AdminScope.of(context)
+          ? adminRoute(studio)
+          : MaterialPageRoute(builder: studio),
     );
   }
 
@@ -2773,7 +2782,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   ? (isAr ? 'الفاتورة دي مقبولة قبل كده' : 'This receipt is already accepted')
                   : strings.recheckSuccessTitle,
           textAlign: TextAlign.center,
-          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18),
+          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 18),
         ),
         content: SingleChildScrollView(
           child: Column(
@@ -2786,7 +2795,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         : 'Receipt matches campaign (${winningCampaign?.eventName ?? ""}) and has been successfully approved!')
                     : acceptedNotice ?? strings.recheckSuccessMessage,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant, fontSize: 13.5),
+                style: adminText(context, color: colorScheme.onSurfaceVariant, fontSize: 13.5),
               ),
               const SizedBox(height: 12),
 
@@ -2819,11 +2828,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               children: [
                                 Text(
                                   isAr ? 'نظام اختيار الهدية (Choice Reward) 🎁' : 'Choice Reward System 🎁',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSecondaryContainer),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSecondaryContainer),
                                 ),
                                 Text(
                                   isAr ? 'يحق للعميل اختيار هديته من بين الخيارات التالية:' : 'Customer can pick a gift from available choices:',
-                                  style: TextStyle(fontSize: 11, color: colorScheme.onSecondaryContainer),
+                                  style: adminStyle(context, TextStyle(fontSize: 11, color: colorScheme.onSecondaryContainer)),
                                 ),
                               ],
                             ),
@@ -2836,7 +2845,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
                             entry.value.roundLine(entry.key, effectiveRounds.length, arabic: isAr),
-                            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
+                            style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
                           ),
                         )),
                       ] else if (candidatePrizes.isNotEmpty) ...[
@@ -2847,7 +2856,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           children: candidatePrizes.map((p) => Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: _admin ? colorScheme.surface : Colors.white,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: colorScheme.primaryFixedDim),
                               boxShadow: [
@@ -2861,7 +2870,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 const SizedBox(width: 5),
                                 Text(
                                   p,
-                                  style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
+                                  style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
                                 ),
                               ],
                             ),
@@ -2886,7 +2895,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       Expanded(
                         child: Text(
                           isAr ? 'آلية الجائزة: عجلة الحظ 🎡 (قم بتدوير العجلة لتحديد الهدية)' : 'Wheel of Fortune 🎡 (Spin wheel to pick gift)',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12.5, color: colorScheme.onSecondaryContainer),
+                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12.5, color: colorScheme.onSecondaryContainer),
                         ),
                       ),
                     ],
@@ -2907,7 +2916,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       Expanded(
                         child: Text(
                           isAr ? 'آلية الجائزة: كارت الخربشة ✨ (قم بالخربشة لكشف الهدية)' : 'Scratch Card ✨ (Scratch to reveal gift)',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12.5, color: colorScheme.onPrimaryContainer),
+                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12.5, color: colorScheme.onPrimaryContainer),
                         ),
                       ),
                     ],
@@ -2931,7 +2940,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         Flexible(
                           child: Text(
                             effectiveTitle,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                               color: colorScheme.onPrimaryContainer,
@@ -2950,7 +2960,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ? 'تم تحديث حالة الفاتورة ونقلها تلقائياً إلى قسم "الفواتير المقبولة" وحذف سبب الرفض.'
                     : 'Status updated: Moved automatically to "Accepted Invoices" and rejection reason cleared.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11.5, color: colorScheme.outline),
+                style: adminStyle(context, TextStyle(fontSize: 11.5, color: colorScheme.outline)),
               ),
             ],
           ),
@@ -2992,7 +3002,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 icon: const Icon(Icons.card_giftcard_rounded, size: 18),
                 label: Text(
                   isAr ? '🎁 اختيار وتسليم الهدية للعميل الآن' : '🎁 Pick & Claim Gift Now',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: colorScheme.primary,
@@ -3023,7 +3033,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 icon: const Icon(Icons.rotate_right_rounded, size: 18),
                 label: Text(
                   isAr ? '🎡 تدوير العجلة لتحديد الهدية' : '🎡 Spin Wheel for Gift',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: colorScheme.onSecondaryFixedVariant,
@@ -3049,7 +3059,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 icon: const Icon(Icons.auto_awesome_rounded, size: 18),
                 label: Text(
                   isAr ? '✨ خربشة الكارت لكشف الهدية' : '✨ Scratch Card for Gift',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: colorScheme.primary,
@@ -3080,7 +3090,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
                 label: Text(
                   isAr ? '📦 صرف وتسليم الهدية للعميل' : '📦 Deliver Gift to Customer',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: colorScheme.onTertiaryFixedVariant,
@@ -3099,7 +3109,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               icon: const Icon(Icons.visibility_outlined, size: 16),
               label: Text(
                 isAr ? 'عرض في المقبولة' : 'View in Accepted',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: colorScheme.onTertiaryFixedVariant,
@@ -3110,7 +3120,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo()),
+            child: Text(isAr ? 'إغلاق' : 'Close', style: adminText(context)),
           ),
         ],
       ),
@@ -3142,7 +3152,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         title: Text(
           strings.recheckStillRejectedMessage,
           textAlign: TextAlign.center,
-          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
         ),
         content: SingleChildScrollView(
           child: Column(
@@ -3163,7 +3173,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       Expanded(
                         child: Text(
                           r,
-                          style: TextStyle(fontSize: 12.5, color: colorScheme.onSurface, height: 1.3),
+                          style: adminStyle(context, TextStyle(fontSize: 12.5, color: colorScheme.onSurface, height: 1.3)),
                         ),
                       ),
                     ],
@@ -3179,7 +3189,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             FilledButton.icon(
               onPressed: onRunFullAi,
               icon: const Icon(Icons.psychology_rounded, size: 18),
-              label: Text(isAr ? 'مسح شامل بالذكاء الاصطناعي' : 'Full AI Re-Scan', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+              label: Text(isAr ? 'مسح شامل بالذكاء الاصطناعي' : 'Full AI Re-Scan', style: adminText(context, fontWeight: FontWeight.bold)),
               style: FilledButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.primary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -3200,7 +3210,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               icon: const Icon(Icons.psychology_rounded, size: 18),
               label: Text(
                 isAr ? 'تشخيص في عقل الذكاء' : 'Diagnose in AI Brain',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
               style: FilledButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.primary,
@@ -3212,7 +3222,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             style: OutlinedButton.styleFrom(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            child: Text(isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo()),
+            child: Text(isAr ? 'إغلاق' : 'Close', style: adminText(context)),
           ),
         ],
       ),
@@ -3285,7 +3295,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     final isAr = ref.isArabic;
     final strings = AppStrings.of(ref);
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final textTheme = theme.textTheme;
 
     if (firestore == null) {
@@ -3796,7 +3806,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               }
                             },
                             icon: const Icon(Icons.file_download_outlined, size: 18),
-                            label: Text(strings.exportCsvBtn, style: const TextStyle(fontSize: 12)),
+                            label: Text(strings.exportCsvBtn, style: adminStyle(context, const TextStyle(fontSize: 12))),
                           );
                         },
                         children: [
@@ -3917,7 +3927,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         width: 1,
                       ),
                     ),
-                    boxShadow: [
+                    boxShadow: _admin ? null : [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.04),
                         blurRadius: 6,
@@ -4105,13 +4115,16 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
 
         return Padding(
           padding: EdgeInsets.fromLTRB(isMobile ? 12 : 20, isMobile ? 8 : 16, isMobile ? 12 : 20, isMobile ? 8 : 12),
-          child: GridView.count(
-            crossAxisCount: crossAxisCount,
+          child: GridView(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              crossAxisSpacing: isMobile ? 10 : 14,
+              mainAxisSpacing: isMobile ? 10 : 14,
+              childAspectRatio: childAspectRatio,
+              mainAxisExtent: _admin ? AdminStatCard.heightOf(context, compact: isMobile) : null,
+            ),
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: isMobile ? 10 : 14,
-            mainAxisSpacing: isMobile ? 10 : 14,
-            childAspectRatio: childAspectRatio,
             children: cards,
           ),
         );
@@ -4130,6 +4143,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     required String tooltip,
     bool isMobile = false,
   }) {
+    if (_admin) {
+      return Tooltip(
+        message: tooltip,
+        waitDuration: const Duration(milliseconds: 300),
+        child: AdminStatCard(icon: icon, title: title, value: value, subtitle: subtitle, badge: badgeText, compact: isMobile),
+      );
+    }
     return Tooltip(
       message: tooltip,
       waitDuration: const Duration(milliseconds: 300),
@@ -4164,7 +4184,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ),
                     child: Text(
                       badgeText,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: isMobile ? 9 : 10,
                         fontWeight: FontWeight.bold,
                         color: accentColor,
@@ -4182,7 +4203,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               alignment: AlignmentDirectional.centerStart,
               child: Text(
                 value,
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: isMobile ? 17 : 18,
                   fontWeight: FontWeight.w900,
                   color: colorScheme.onSurface,
@@ -4197,7 +4219,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               children: [
                 Text(
                   title,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: isMobile ? 11 : 12,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurfaceVariant,
@@ -4207,7 +4230,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 ),
                 Text(
                   subtitle,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: isMobile ? 8.5 : 9.5,
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
                   ),
@@ -4270,12 +4294,14 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               horizontal: isMobile ? 16 : 14,
               vertical: isMobile ? 12 : 10,
             ),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            side: BorderSide(
-              color: colorScheme.primary.withValues(alpha: 0.5),
-              width: 1.2,
-            ),
-            backgroundColor: colorScheme.primary.withValues(alpha: 0.04),
+            shape: _admin ? const StadiumBorder() : RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            side: _admin
+                ? BorderSide(color: colorScheme.outline)
+                : BorderSide(
+                    color: colorScheme.primary.withValues(alpha: 0.5),
+                    width: 1.2,
+                  ),
+            backgroundColor: _admin ? null : colorScheme.primary.withValues(alpha: 0.04),
           ),
           icon: Icon(
             Icons.receipt_long_rounded,
@@ -4286,7 +4312,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             isAr
                 ? 'بحث مفصل بالفاتورة'
                 : (isHi ? 'विस्तृत रसीद खोज' : 'Detailed Receipt Lookup'),
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontWeight: FontWeight.bold,
               fontSize: isMobile ? 13 : 12,
               color: colorScheme.primary,
@@ -4311,7 +4338,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           isAr
               ? 'تصفية: #${_searchController.text}'
               : 'Filter: #${_searchController.text}',
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontSize: 11.5,
             fontWeight: FontWeight.bold,
             color: colorScheme.primary,
@@ -4337,7 +4365,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           value: 'accepted',
           label: Text(
             isAr ? 'المقبولة' : (isHi ? 'स्वीकृत' : 'Accepted'),
-            style: GoogleFonts.cairo(
+            softWrap: !_admin,
+            style: adminText(
+              context,
               fontSize: isMobile ? 11.5 : 12,
               fontWeight: FontWeight.bold,
             ),
@@ -4348,7 +4378,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           value: 'rejected',
           label: Text(
             isAr ? 'المرفوضة' : (isHi ? 'अस्वीकृत' : 'Rejected'),
-            style: GoogleFonts.cairo(
+            softWrap: !_admin,
+            style: adminText(
+              context,
               fontSize: isMobile ? 11.5 : 12,
               fontWeight: FontWeight.bold,
             ),
@@ -4359,7 +4391,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           value: 'all',
           label: Text(
             isAr ? 'الكل' : (isHi ? 'सभी' : 'All'),
-            style: GoogleFonts.cairo(
+            softWrap: !_admin,
+            style: adminText(
+              context,
               fontSize: isMobile ? 11.5 : 12,
               fontWeight: FontWeight.bold,
             ),
@@ -4378,8 +4412,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         selectedForegroundColor: colorScheme.onPrimaryContainer,
         backgroundColor: colorScheme.surfaceContainerLow,
         foregroundColor: colorScheme.onSurfaceVariant,
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        side: BorderSide(color: _admin ? colorScheme.outline : colorScheme.outlineVariant.withValues(alpha: 0.7)),
+        shape: _admin ? const StadiumBorder() : RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         visualDensity: VisualDensity.compact,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
@@ -4465,10 +4499,14 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12, vertical: isMobile ? 8 : 10),
               decoration: BoxDecoration(
-                color: isCampaignActive ? colorScheme.primaryContainer : colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(isMobile ? 10 : 12),
+                color: isCampaignActive
+                    ? colorScheme.primaryContainer
+                    : (_admin ? colorScheme.surface : colorScheme.surfaceContainerHighest),
+                borderRadius: BorderRadius.circular(_admin ? 8 : (isMobile ? 10 : 12)),
                 border: Border.all(
-                  color: isCampaignActive ? colorScheme.primary : colorScheme.outlineVariant,
+                  color: isCampaignActive
+                      ? colorScheme.primary
+                      : (_admin ? colorScheme.outline : colorScheme.outlineVariant),
                 ),
               ),
               child: Row(
@@ -4484,11 +4522,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   Flexible(
                     child: Text(
                       campaignLabel,
-                      style: TextStyle(
+                      style: adminStyle(context, TextStyle(
                         fontSize: isMobile ? 11.5 : 12,
                         fontWeight: FontWeight.w600,
                         color: isCampaignActive ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
-                      ),
+                      )),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -4565,13 +4603,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               ),
               child: Text(
                 _countText(allCount, unit: isAr ? 'فاتورة' : ''),
-                style: TextStyle(
+                style: adminStyle(context, TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
                   color: _selectedCampaignId == 'all' && _selectedCompanySlug == 'all'
                       ? colorScheme.primary
                       : colorScheme.onSurfaceVariant,
-                ),
+                )),
               ),
             ),
             onPressed: () {
@@ -4682,11 +4720,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         ),
                         child: Text(
                           isAr ? 'منتهية' : 'Ended',
-                          style: TextStyle(
+                          style: adminStyle(context, TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.outline,
-                          ),
+                          )),
                         ),
                       ),
                     if (count != null) Container(
@@ -4699,11 +4737,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       ),
                       child: Text(
                         _countText(count, unit: isAr ? 'فاتورة' : ''),
-                        style: TextStyle(
+                        style: adminStyle(context, TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.bold,
                           color: isSel ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                        ),
+                        )),
                       ),
                     ),
                   ],
@@ -4786,10 +4824,14 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12, vertical: isMobile ? 8 : 10),
               decoration: BoxDecoration(
-                color: _selectedBranch != 'all' ? colorScheme.primaryContainer : colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(isMobile ? 10 : 12),
+                color: _selectedBranch != 'all'
+                    ? colorScheme.primaryContainer
+                    : (_admin ? colorScheme.surface : colorScheme.surfaceContainerHighest),
+                borderRadius: BorderRadius.circular(_admin ? 8 : (isMobile ? 10 : 12)),
                 border: Border.all(
-                  color: _selectedBranch != 'all' ? colorScheme.primary : colorScheme.outlineVariant,
+                  color: _selectedBranch != 'all'
+                      ? colorScheme.primary
+                      : (_admin ? colorScheme.outline : colorScheme.outlineVariant),
                 ),
               ),
               child: Row(
@@ -4805,11 +4847,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   Flexible(
                     child: Text(
                       branchLabel,
-                      style: TextStyle(
+                      style: adminStyle(context, TextStyle(
                         fontSize: isMobile ? 11.5 : 12,
                         fontWeight: FontWeight.w600,
                         color: _selectedBranch != 'all' ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
-                      ),
+                      )),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -4853,11 +4895,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               ),
               child: Text(
                 _countText(dateScopedInvoices.length, fromSummary: _summaryRows?.fold<int>(0, (n, r) => n + r.accepted)),
-                style: TextStyle(
+                style: adminStyle(context, TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
                   color: _selectedBranch == 'all' ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                ),
+                )),
               ),
             ),
             onPressed: () {
@@ -4885,13 +4927,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   ),
                   child: Text(
                     _countText(count, fromSummary: count),
-                    style: TextStyle(
+                    style: adminStyle(context, TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       color: isCurrent
                           ? colorScheme.primary
                           : (count > 0 ? colorScheme.onTertiaryFixedVariant : colorScheme.onSurfaceVariant),
-                    ),
+                    )),
                   ),
                 ),
                 onPressed: () {
@@ -4909,7 +4951,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     Widget buildQuickDateToggle({bool isMobile = false}) {
       Widget lbl(String t) => Text(
             t,
-            style: GoogleFonts.cairo(fontSize: isMobile ? 11.5 : 12, fontWeight: FontWeight.bold),
+            style: adminText(context, fontSize: isMobile ? 11.5 : 12, fontWeight: FontWeight.bold),
+            softWrap: !_admin,
           );
       final selected = <String>{
         if (_dateFilter == DateFilterType.today) 'today',
@@ -4945,8 +4988,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           selectedForegroundColor: colorScheme.onPrimaryContainer,
           backgroundColor: colorScheme.surfaceContainerLow,
           foregroundColor: colorScheme.onSurfaceVariant,
-          side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          side: BorderSide(color: _admin ? colorScheme.outline : colorScheme.outlineVariant.withValues(alpha: 0.7)),
+          shape: _admin ? const StadiumBorder() : RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           visualDensity: VisualDensity.compact,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
@@ -4971,9 +5014,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12, vertical: isMobile ? 8 : 10),
               decoration: BoxDecoration(
-                color: _dateFilter != DateFilterType.all ? colorScheme.primaryContainer : colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(isMobile ? 10 : 12),
-                border: Border.all(color: _dateFilter != DateFilterType.all ? colorScheme.primary : colorScheme.outlineVariant),
+                color: _dateFilter != DateFilterType.all
+                    ? colorScheme.primaryContainer
+                    : (_admin ? colorScheme.surface : colorScheme.surfaceContainerHighest),
+                borderRadius: BorderRadius.circular(_admin ? 8 : (isMobile ? 10 : 12)),
+                border: Border.all(color: _dateFilter != DateFilterType.all
+                      ? colorScheme.primary
+                      : (_admin ? colorScheme.outline : colorScheme.outlineVariant)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -4988,11 +5035,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   Flexible(
                     child: Text(
                       dateLabel,
-                      style: TextStyle(
+                      style: adminStyle(context, TextStyle(
                         fontSize: isMobile ? 11.5 : 12,
                         fontWeight: FontWeight.w600,
                         color: _dateFilter != DateFilterType.all ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
-                      ),
+                      )),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -5094,7 +5141,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         const SizedBox(width: 3),
                         Text(
                           'CSV',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 10.5,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.primary,
@@ -5166,10 +5214,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             }
           },
           icon: const Icon(Icons.file_download_outlined, size: 18),
-          label: Text(strings.exportCsvBtn, style: const TextStyle(fontSize: 12)),
+          label: Text(strings.exportCsvBtn, style: adminStyle(context, const TextStyle(fontSize: 12))),
           style: FilledButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: _admin ? const StadiumBorder() : RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         );
       },
@@ -5398,13 +5446,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             children: [
                               Text(
                                 isAr ? 'اختيار وتصفية الفعاليات والمهرجانات' : 'Select Campaign & Festival',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                style: adminStyle(context, const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                               ),
                               Text(
                                 isAr
                                     ? 'استعراض والبحث في كافة الفعاليات (${eventsMap.length} فعالية مسجلة)'
                                     : 'Browse and search across ${eventsMap.length} registered events',
-                                style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+                                style: adminStyle(context, TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant)),
                               ),
                             ],
                           ),
@@ -5525,7 +5573,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       isAr
                           ? 'عرض جميع الفواتير المسجلة عبر كافة المهرجانات${allCount == null ? '' : ' (${_countText(allCount, unit: 'فاتورة')})'}'
                           : 'Show all receipts across all events${allCount == null ? '' : ' (${_countText(allCount, unit: 'receipts')})'}',
-                      style: const TextStyle(fontSize: 11),
+                      style: adminStyle(context, const TextStyle(fontSize: 11)),
                     ),
                     trailing: _selectedCampaignId == 'all'
                         ? Icon(Icons.check_circle_rounded, color: colorScheme.primary)
@@ -5637,11 +5685,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                 Expanded(
                                                   child: Text(
                                                     event.eventName,
-                                                    style: TextStyle(
+                                                    style: adminStyle(context, TextStyle(
                                                       fontSize: 14,
                                                       fontWeight: FontWeight.bold,
                                                       color: isSelected ? colorScheme.primary : colorScheme.onSurface,
-                                                    ),
+                                                    )),
                                                   ),
                                                 ),
                                                 Container(
@@ -5667,11 +5715,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                       const SizedBox(width: 4),
                                                       Text(
                                                         isActive ? (isAr ? 'نشطة' : 'Active') : (isAr ? 'منتهية' : 'Ended'),
-                                                        style: TextStyle(
+                                                        style: adminStyle(context, TextStyle(
                                                           fontSize: 10,
                                                           fontWeight: FontWeight.bold,
                                                           color: isActive ? colorScheme.onTertiaryContainer : colorScheme.onSurfaceVariant,
-                                                        ),
+                                                        )),
                                                       ),
                                                     ],
                                                   ),
@@ -5685,11 +5733,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                 const SizedBox(width: 4),
                                                 Text(
                                                   event.targetCompany,
-                                                  style: TextStyle(
+                                                  style: adminStyle(context, TextStyle(
                                                     fontSize: 11,
                                                     fontWeight: FontWeight.w600,
                                                     color: colorScheme.onSurfaceVariant,
-                                                  ),
+                                                  )),
                                                 ),
                                                 if (event.retailChainName.isNotEmpty) ...[
                                                   Text(' • ', style: TextStyle(color: colorScheme.onSurfaceVariant)),
@@ -5698,7 +5746,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                   Flexible(
                                                     child: Text(
                                                       event.retailChainName,
-                                                      style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                                                      style: adminStyle(context, TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
                                                       overflow: TextOverflow.ellipsis,
                                                     ),
                                                   ),
@@ -5721,7 +5769,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                     children: [
                                                       Icon(gameIcon, size: 12, color: colorScheme.primary),
                                                       const SizedBox(width: 4),
-                                                      Text(gameTypeLabel, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                                                      Text(gameTypeLabel, style: adminStyle(context, const TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
                                                     ],
                                                   ),
                                                 ),
@@ -5733,7 +5781,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                   ),
                                                   child: Text(
                                                     '${isAr ? "الحد الأدنى:" : "Min spend:"} ${event.minimumSpend.toStringAsFixed(0)}',
-                                                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                                                    style: adminStyle(context, const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
                                                   ),
                                                 ),
                                                 if (count != null) Container(
@@ -5744,11 +5792,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                   ),
                                                   child: Text(
                                                     _countText(count, unit: isAr ? 'فاتورة' : 'receipts'),
-                                                    style: TextStyle(
+                                                    style: adminStyle(context, TextStyle(
                                                       fontSize: 10,
                                                       fontWeight: FontWeight.bold,
                                                       color: isSelected ? colorScheme.onPrimary : colorScheme.onSecondaryContainer,
-                                                    ),
+                                                    )),
                                                   ),
                                                 ),
                                               ],
@@ -5785,8 +5833,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
   }) async {
     final transController = TextEditingController();
     final posController = TextEditingController();
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
 
     // TAG-235: receipts the server found for the number typed when asked.
     var foundOnServer = const <QueryDocumentSnapshot>[];
@@ -5896,6 +5943,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               });
             }
 
+            final narrow = MediaQuery.sizeOf(context).width < 600;
             return Dialog(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               backgroundColor: colorScheme.surfaceContainer,
@@ -5926,7 +5974,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               children: [
                                 Text(
                                   isAr ? 'البحث المفصل عن الفاتورة' : 'Detailed Receipt Search',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -5935,10 +5984,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                   isAr
                                       ? 'أدخل رقم الحركة (Trans) ورقم الكاشير (PoS) المطبوعين بالفاتورة'
                                       : 'Enter Trans and PoS numbers printed on the receipt',
-                                  style: TextStyle(
+                                  style: adminStyle(context, TextStyle(
                                     fontSize: 11.5,
                                     color: colorScheme.onSurfaceVariant,
-                                  ),
+                                  )),
                                 ),
                               ],
                             ),
@@ -5961,28 +6010,37 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         ),
                         child: Column(
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(Icons.info_outline_rounded, size: 14, color: colorScheme.primary),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isAr ? 'أين تجد هذه الأرقام في الفاتورة الورقية؟' : 'Where to find them on receipt:',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.primary,
+                            // On a phone the name goes under the question (TAG-384).
+                            SizedBox(
+                              width: double.infinity,
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.info_outline_rounded, size: 14, color: colorScheme.primary),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          isAr ? 'أين تجد هذه الأرقام في الفاتورة الورقية؟' : 'Where to find them on receipt:',
+                                          style: adminStyle(context, TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: colorScheme.primary,
+                                          )),
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  'Fathalla / Retail POS',
-                                  style: TextStyle(fontSize: 10, color: colorScheme.outline),
-                                ),
-                              ],
+                                    ],
+                                  ),
+                                  Text(
+                                    'Fathalla / Retail POS',
+                                    style: adminStyle(context, TextStyle(fontSize: 10, color: colorScheme.outline)),
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(height: 6),
                             Directionality(
@@ -5994,15 +6052,17 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  'Trans: [263]   PoS: [2]   Store: [243]   Date: 02/10/26\nBarcode: [ 263 / 2 / 243 / 021026 ]',
+                                  narrow
+                                      ? 'Trans: [263]   PoS: [2]\nStore: [243]   Date: 02/10/26\nBarcode: [263/2/243/021026]'
+                                      : 'Trans: [263]   PoS: [2]   Store: [243]   Date: 02/10/26\nBarcode: [ 263 / 2 / 243 / 021026 ]',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(
+                                  style: adminStyle(context, TextStyle(
                                     fontFamily: 'monospace',
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
                                     color: colorScheme.onSurface,
                                     letterSpacing: 0.5,
-                                  ),
+                                  )),
                                 ),
                               ),
                             ),
@@ -6015,7 +6075,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       Row(
                         children: [
                           Expanded(
-                            flex: 3,
+                            flex: narrow ? 1 : 3,
                             child: TextField(
                               controller: transController,
                               autofocus: true,
@@ -6027,7 +6087,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               ],
                               onChanged: (_) => setDialogState(() {}),
                               decoration: InputDecoration(
-                                labelText: isAr ? 'رقم الحركة (Trans #)' : 'Trans Number',
+                                labelText: narrow
+                                    ? (isAr ? 'رقم الحركة' : 'Trans')
+                                    : (isAr ? 'رقم الحركة (Trans #)' : 'Trans Number'),
                                 hintText: 'مثال: 263',
                                 prefixIcon: const Icon(Icons.tag_rounded, size: 18),
                                 isDense: true,
@@ -6037,7 +6099,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            flex: 2,
+                            flex: narrow ? 1 : 2,
                             child: TextField(
                               controller: posController,
                               textDirection: TextDirection.ltr,
@@ -6048,7 +6110,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               ],
                               onChanged: (_) => setDialogState(() {}),
                               decoration: InputDecoration(
-                                labelText: isAr ? 'الكاشير (PoS #)' : 'PoS Number',
+                                labelText: narrow
+                                    ? (isAr ? 'الكاشير' : 'PoS')
+                                    : (isAr ? 'الكاشير (PoS #)' : 'PoS Number'),
                                 hintText: 'مثال: 2',
                                 prefixIcon: const Icon(Icons.point_of_sale_rounded, size: 18),
                                 isDense: true,
@@ -6091,7 +6155,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                       isAr
                                           ? 'اكتب رقم الحركة (Trans) للبحث التلقائي في أجزاء من الثانية'
                                           : 'Type Trans number to instantly search matching invoices',
-                                      style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                                      style: adminStyle(context, TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
                                     ),
                                   ],
                                 ),
@@ -6111,7 +6175,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                               : isAr
                                               ? 'لم يتم العثور على فاتورة برقم حركة ($effectiveTrans)${effectivePos.isNotEmpty ? " وكاشير ($effectivePos)" : ""}'
                                               : 'No receipt found matching Trans ($effectiveTrans)',
-                                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colorScheme.onSurface),
+                                          style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colorScheme.onSurface)),
                                         ),
                                       ],
                                     ),
@@ -6152,11 +6216,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                     textDirection: TextDirection.ltr,
                                                     child: Text(
                                                       '#$receiptNum',
-                                                      style: const TextStyle(
+                                                      style: adminStyle(context, const TextStyle(
                                                         fontSize: 14,
                                                         fontWeight: FontWeight.bold,
                                                         letterSpacing: 0.5,
-                                                      ),
+                                                      )),
                                                       overflow: TextOverflow.ellipsis,
                                                     ),
                                                   ),
@@ -6173,11 +6237,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                     isValid
                                                         ? (isAr ? 'مقبولة ($chances كارت)' : 'Accepted ($chances cards)')
                                                         : (isAr ? 'مرفوضة' : 'Rejected'),
-                                                    style: TextStyle(
+                                                    style: adminStyle(context, TextStyle(
                                                       fontSize: 11,
                                                       fontWeight: FontWeight.bold,
                                                       color: isValid ? colorScheme.onTertiaryFixedVariant : colorScheme.onErrorContainer,
-                                                    ),
+                                                    )),
                                                   ),
                                                 ),
                                               ],
@@ -6190,7 +6254,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                 Expanded(
                                                   child: Text(
                                                     branch.isNotEmpty ? branch : (isAr ? 'غير محدد' : 'Unknown'),
-                                                    style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+                                                    style: adminStyle(context, TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant)),
                                                     overflow: TextOverflow.ellipsis,
                                                   ),
                                                 ),
@@ -6199,14 +6263,14 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                   children: [
                                                     Text(
                                                       '$totalValue ج.م',
-                                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                                                      style: adminStyle(context, TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.primary)),
                                                     ),
                                                     if (inv['total_value'] is num &&
                                                         inv['target_company_total'] is num &&
                                                         ((inv['total_value'] as num) - (inv['target_company_total'] as num)).abs() > 0.49)
                                                       Text(
                                                         isAr ? 'صافي الفاتورة ${inv['total_value']}' : 'Invoice net ${inv['total_value']}',
-                                                        style: TextStyle(fontSize: 9, color: colorScheme.outline),
+                                                        style: adminStyle(context, TextStyle(fontSize: 9, color: colorScheme.outline)),
                                                       ),
                                                   ],
                                                 ),
@@ -6220,7 +6284,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                 Expanded(
                                                   child: Text(
                                                     '$eventTitle • $dateStr',
-                                                    style: TextStyle(fontSize: 10.5, color: colorScheme.outline),
+                                                    style: adminStyle(context, TextStyle(fontSize: 10.5, color: colorScheme.outline)),
                                                     overflow: TextOverflow.ellipsis,
                                                   ),
                                                 ),
@@ -6237,7 +6301,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                 icon: const Icon(Icons.open_in_new_rounded, size: 16),
                                                 label: Text(
                                                   isAr ? 'فتح وفحص الفاتورة فوراً (0ms)' : 'Open & Inspect Receipt',
-                                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12),
+                                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12),
                                                 ),
                                                 onPressed: () {
                                                   Navigator.of(dialogCtx).pop();
@@ -6262,7 +6326,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                             isAr
                                                                 ? 'تم فتح الفاتورة #$receiptNum بنجاح'
                                                                 : 'Receipt #$receiptNum opened successfully',
-                                                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                                            style: adminText(context, fontWeight: FontWeight.bold),
                                                           ),
                                                         ],
                                                       ),
@@ -6303,7 +6367,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 isAr
                                     ? 'تطبيق كفلتر (${matchingInvoices.length} نتيجة)'
                                     : 'Apply Filter (${matchingInvoices.length})',
-                                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                style: adminText(context, fontWeight: FontWeight.bold),
                               ),
                             ),
                           ],
@@ -6359,20 +6423,20 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             const SizedBox(height: 12),
             Text(
               strings.noMatchingInvoices,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              style: adminStyle(context, const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6),
             Text(
               strings.invoicesAuditSubtitle,
-              style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+              style: adminStyle(context, TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _resetFilters,
               icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
-              label: Text(strings.clearFiltersBtn, style: const TextStyle(fontSize: 12)),
+              label: Text(strings.clearFiltersBtn, style: adminStyle(context, const TextStyle(fontSize: 12))),
             ),
           ],
         ),
@@ -6497,11 +6561,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       ),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-        ),
-        boxShadow: [
+        borderRadius: BorderRadius.circular(_admin ? 24 : 20),
+        border: _admin
+            ? null
+            : Border.all(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+              ),
+        boxShadow: _admin ? null : [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 10,
@@ -6543,7 +6609,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               children: [
                                 Text(
                                   isAr ? 'توزيع فواتير الفروع' : strings.branchInvoicesChartTitle,
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
                                     color: colorScheme.onSurface,
@@ -6555,7 +6622,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                   isAr
                                       ? 'إجمالي الفروع النشطة: $activeBranchesCount من أصل ${canonicalBranches.length} فرع معتمد'
                                       : 'Active Branches: $activeBranchesCount of ${canonicalBranches.length} canonical branches',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 10.5,
                                     color: colorScheme.onSurfaceVariant,
                                   ),
@@ -6570,7 +6638,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               avatar: Icon(Icons.check_circle_rounded, size: 14, color: colorScheme.primary),
                               label: Text(
                                 '$_selectedBranch ✕',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.primary,
@@ -6615,7 +6684,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                   Flexible(
                                     child: Text(
                                       '$dateFilterLabel • $totalPeriodInvoices ${isAr ? "فاتورة" : "Invoices"}',
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.bold,
                                         color: colorScheme.primary,
@@ -6708,7 +6778,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             children: [
                               Text(
                                 isAr ? 'توزيع فواتير الفروع' : strings.branchInvoicesChartTitle,
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.onSurface,
@@ -6736,7 +6807,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                     const SizedBox(width: 4),
                                     Text(
                                       dateFilterLabel,
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                         color: colorScheme.primary,
@@ -6744,7 +6816,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                     ),
                                     Text(
                                       ' • $totalPeriodInvoices ${isAr ? "فاتورة" : "Invoices"}',
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                         color: colorScheme.primary,
@@ -6759,7 +6832,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             isAr
                                 ? 'إجمالي الفروع النشطة: $activeBranchesCount من أصل ${canonicalBranches.length} فرع معتمد'
                                 : 'Active Branches: $activeBranchesCount of ${canonicalBranches.length} canonical branches',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 11,
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -6776,7 +6850,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             avatar: Icon(Icons.check_circle_rounded, size: 16, color: colorScheme.primary),
                             label: Text(
                               '$_selectedBranch ✕',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.primary,
@@ -6862,7 +6937,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     const SizedBox(height: 8),
                     Text(
                       '${strings.noInvoicesForSelectedPeriod} ($dateFilterLabel)',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: colorScheme.onSurfaceVariant,
@@ -6912,7 +6988,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           decoration: BoxDecoration(
             color: isSelected ? colorScheme.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
-            boxShadow: isSelected
+            boxShadow: isSelected && !_admin
                 ? [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.08),
@@ -7023,7 +7099,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     Color rankColor;
     if (rank == 1) {
       rankPrefix = '🥇 #1';
-      rankColor = colorScheme.primaryFixedDim;
+      rankColor = _admin ? colorScheme.primary : colorScheme.primaryFixedDim;
     } else if (rank == 2) {
       rankPrefix = '🥈 #2';
       rankColor = colorScheme.outline;
@@ -7055,15 +7131,15 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           decoration: BoxDecoration(
             color: isSelected
                 ? colorScheme.primaryContainer.withValues(alpha: 0.25)
-                : colorScheme.surfaceContainerLowest,
+                : (_admin ? null : colorScheme.surfaceContainerLowest),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isSelected
                   ? colorScheme.primary
-                  : colorScheme.outlineVariant.withValues(alpha: 0.4),
+                  : (_admin ? Colors.transparent : colorScheme.outlineVariant.withValues(alpha: 0.4)),
               width: isSelected ? 1.8 : 1,
             ),
-            boxShadow: isSelected
+            boxShadow: isSelected && !_admin
                 ? [
                     BoxShadow(
                       color: colorScheme.primary.withValues(alpha: 0.12),
@@ -7089,7 +7165,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ),
                     child: Text(
                       rankPrefix,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: rankColor,
@@ -7106,7 +7183,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         Flexible(
                           child: Text(
                             stat.branchName,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 12.5,
                               fontWeight: FontWeight.bold,
                               color: isSelected ? colorScheme.primary : colorScheme.onSurface,
@@ -7125,7 +7203,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             ),
                             child: Text(
                               isAr ? 'محدد' : 'Selected',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.onPrimary,
@@ -7143,13 +7222,14 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                     decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.1),
+                      color: _admin ? colorScheme.secondaryContainer : colorScheme.primary.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
+                      border: _admin ? null : Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
                     ),
                     child: Text(
                       '${stat.invoicesCount} ${isAr ? "فاتورة" : "Invoices"}',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: colorScheme.primary,
@@ -7168,7 +7248,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ),
                     child: Text(
                       '${stat.percentage.toStringAsFixed(1)}%',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: colorScheme.onSurfaceVariant,
@@ -7190,7 +7271,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   valueColor: AlwaysStoppedAnimation<Color>(
                     isSelected
                         ? colorScheme.primary
-                        : (rank == 1 ? colorScheme.primary : colorScheme.secondary),
+                        : (_admin || rank == 1 ? colorScheme.primary : colorScheme.secondary),
                   ),
                 ),
               ),
@@ -7202,7 +7283,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   children: [
                     Text(
                       '${isAr ? "مبيعات" : "Sales"}: ${NumberFormat('#,##0').format(stat.promoSales)} $currency',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
                         color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
@@ -7248,7 +7330,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       final formattedSales = NumberFormat.compact().format(item.promoSales);
                       return BarTooltipItem(
                         '${item.branchName}\n',
-                        GoogleFonts.cairo(
+                        adminText(
+                          context,
                           color: colorScheme.onSurface,
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
@@ -7256,7 +7339,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         children: [
                           TextSpan(
                             text: '${item.invoicesCount} ${isAr ? "فاتورة" : "Invoices"} (${item.percentage.toStringAsFixed(1)}%)\n',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               color: colorScheme.primary,
                               fontWeight: FontWeight.w700,
                               fontSize: 11.5,
@@ -7264,7 +7348,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           ),
                           TextSpan(
                             text: '$formattedSales $currency',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               color: colorScheme.secondary,
                               fontWeight: FontWeight.w600,
                               fontSize: 11,
@@ -7303,7 +7388,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         if (value == 0 || value == (maxY / 2).roundToDouble() || value == maxY) {
                           return Text(
                             value.toInt().toString(),
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 9.5,
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -7326,7 +7412,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
                               '#${idx + 1}',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11,
                                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                                 color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
@@ -7399,7 +7486,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   ),
                   child: Text(
                     '#${idx + 1} ${item.branchName} (${item.invoicesCount})',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 10.5,
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                       color: isSelected ? colorScheme.primary : colorScheme.onSurface,
@@ -7488,7 +7576,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         Flexible(
           child: Text(
             '#$receiptNumber',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 13.5,
               fontWeight: FontWeight.bold,
               letterSpacing: 0.2,
@@ -7510,11 +7599,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             ),
             child: Text(
               '⚡${durationSec.toStringAsFixed(1)}s',
-              style: TextStyle(
+              style: adminStyle(context, TextStyle(
                 fontSize: 9.5,
                 fontWeight: FontWeight.bold,
                 color: durationSec <= 2.0 ? colorScheme.onTertiaryContainer : colorScheme.onSecondaryContainer,
-              ),
+              )),
             ),
           ),
         ],
@@ -7525,7 +7614,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       storeChain.isNotEmpty
           ? (branch.isNotEmpty ? '$storeChain - $branch' : storeChain)
           : (branch.isNotEmpty ? branch : (isAr ? 'متجر غير محدد' : 'Unknown Store')),
-      style: GoogleFonts.cairo(
+      style: adminText(
+        context,
         fontSize: 11.5,
         color: colorScheme.onSurfaceVariant,
       ),
@@ -7538,19 +7628,25 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         if (formattedDate.isNotEmpty) ...[
           Icon(Icons.access_time_rounded, size: 11, color: colorScheme.outline),
           const SizedBox(width: 3),
-          Text(
-            formattedDate,
-            style: TextStyle(fontSize: 10, color: colorScheme.outline),
+          Flexible(
+            // The portals never shrink it (TAG-332).
+            flex: _admin ? 1 : 0,
+            child: Text(
+              formattedDate,
+              maxLines: _admin ? 1 : null,
+              overflow: _admin ? TextOverflow.ellipsis : null,
+              style: adminStyle(context, TextStyle(fontSize: 10, color: colorScheme.outline)),
+            ),
           ),
           const SizedBox(width: 8),
         ],
         Text(
           '${products.length} ${isAr ? "صنف" : "items"}',
-          style: TextStyle(
+          style: adminStyle(context, TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.bold,
             color: colorScheme.outline,
-          ),
+          )),
         ),
       ],
     );
@@ -7561,7 +7657,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       children: [
         Text(
           '$totalValue ${activeCountry.currencySymbol}',
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontSize: 13,
             fontWeight: FontWeight.bold,
             color: isSelected ? colorScheme.primary : colorScheme.onSurface,
@@ -7572,7 +7669,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             ((inv['total_value'] as num) - (inv['target_company_total'] as num)).abs() > 0.49)
           Text(
             isAr ? 'صافي الفاتورة ${inv['total_value']}' : 'Invoice net ${inv['total_value']}',
-            style: TextStyle(fontSize: 9, color: colorScheme.outline),
+            style: adminStyle(context, TextStyle(fontSize: 9, color: colorScheme.outline)),
           ),
         const SizedBox(height: 3),
         Container(
@@ -7588,11 +7685,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               const SizedBox(width: 3),
               Text(
                 statusText,
-                style: TextStyle(
+                style: adminStyle(context, TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
                   color: statusColor,
-                ),
+                )),
               ),
             ],
           ),
@@ -8075,11 +8172,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   const SizedBox(width: 8),
                   Text(
                     isAr ? 'لوحة الفحص والتدقيق الفوري (0ms)' : 'Real-time Inspection Pane (0ms)',
-                    style: TextStyle(
+                    style: adminStyle(context, TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.primary,
-                    ),
+                    )),
                   ),
                   const Spacer(),
                   Container(
@@ -8090,11 +8187,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ),
                     child: Text(
                       '#$receiptNumber',
-                      style: TextStyle(
+                      style: adminStyle(context, TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.primary,
-                      ),
+                      )),
                     ),
                   ),
                 ],
@@ -8165,11 +8262,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                         const SizedBox(width: 2),
                                         Text(
                                           '${partsCount > allReceiptUrls.length ? partsCount : allReceiptUrls.length}',
-                                          style: const TextStyle(
+                                          style: adminStyle(context, const TextStyle(
                                             color: Colors.white,
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
-                                          ),
+                                          )),
                                         ),
                                       ],
                                     ),
@@ -8217,11 +8314,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                   Flexible(
                                     child: Text(
                                       '#$receiptNumber',
-                                      style: const TextStyle(
+                                      style: adminStyle(context, const TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.bold,
                                         letterSpacing: 0.3,
-                                      ),
+                                      )),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -8267,7 +8364,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                     const SizedBox(width: 2),
                                     Text(
                                       '${durationSec.toStringAsFixed(2)}s',
-                                      style: TextStyle(
+                                      style: adminStyle(context, TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
                                         color: durationSec <= 2.0
@@ -8275,7 +8372,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                             : (durationSec <= 3.5
                                                 ? colorScheme.onSecondaryContainer
                                                 : colorScheme.onTertiaryContainer),
-                                      ),
+                                      )),
                                     ),
                                   ],
                                 ),
@@ -8303,11 +8400,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               Flexible(
                                 child: Text(
                                   branch.isNotEmpty ? '$storeChain - $branch' : storeChain,
-                                  style: TextStyle(
+                                  style: adminStyle(context, TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w600,
                                     color: colorScheme.onSurface,
-                                  ),
+                                  )),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -8349,11 +8446,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 const SizedBox(width: 4),
                                 Text(
                                   isValid ? (isAr ? 'مقبولة' : 'Valid') : (isAr ? 'مرفوضة' : 'Rejected'),
-                                  style: TextStyle(
+                                  style: adminStyle(context, TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.bold,
                                     color: isValid ? colorScheme.onPrimaryContainer : colorScheme.onErrorContainer,
-                                  ),
+                                  )),
                                 ),
                               ],
                             ),
@@ -8369,11 +8466,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               ),
                               child: Text(
                                 eventName,
-                                style: TextStyle(
+                                style: adminStyle(context, TextStyle(
                                   fontSize: 10.5,
                                   color: colorScheme.onSurfaceVariant,
                                   fontWeight: FontWeight.w500,
-                                ),
+                                )),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -8397,7 +8494,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 const SizedBox(width: 3),
                                 Text(
                                   customerName,
-                                  style: TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant),
+                                  style: adminStyle(context, TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant)),
                                 ),
                               ],
                             ),
@@ -8409,7 +8506,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 const SizedBox(width: 3),
                                 Text(
                                   customerPhone,
-                                  style: TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant),
+                                  style: adminStyle(context, TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant)),
                                 ),
                               ],
                             ),
@@ -8420,7 +8517,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               const SizedBox(width: 3),
                               Text(
                                 formattedDate,
-                                style: TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant),
+                                style: adminStyle(context, TextStyle(fontSize: 10.5, color: colorScheme.onSurfaceVariant)),
                               ),
                             ],
                           ),
@@ -8448,11 +8545,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                   const SizedBox(width: 6),
                                   Text(
                                     strings.rejectionReasonLabel,
-                                    style: TextStyle(
+                                    style: adminStyle(context, TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                       color: colorScheme.onErrorContainer,
-                                    ),
+                                    )),
                                   ),
                                   if (isAdmin) ...[
                                     const Spacer(),
@@ -8523,12 +8620,12 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                       Expanded(
                                         child: Text(
                                           reason,
-                                          style: TextStyle(
+                                          style: adminStyle(context, TextStyle(
                                             fontSize: 11.5,
                                             color: colorScheme.onErrorContainer,
                                             fontWeight: FontWeight.w500,
                                             height: 1.35,
-                                          ),
+                                          )),
                                         ),
                                       ),
                                     ],
@@ -8572,20 +8669,20 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         children: [
                           Text(
                             '${strings.targetCompanyField}: $targetCompany',
-                            style: TextStyle(
+                            style: adminStyle(context, TextStyle(
                               fontSize: isCardMobile ? 10 : 11,
                               color: colorScheme.onSurfaceVariant,
-                            ),
+                            )),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
                             '$totalValue ${activeCountry.currencySymbol}',
-                            style: TextStyle(
+                            style: adminStyle(context, TextStyle(
                               fontSize: isCardMobile ? 14 : 16,
                               fontWeight: FontWeight.bold,
                               color: colorScheme.primary,
-                            ),
+                            )),
                           ),
                         ],
                       ),
@@ -8690,11 +8787,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             const SizedBox(width: 6),
                             Text(
                               '${products.length} ${strings.itemsCountLabel}',
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.onPrimaryContainer,
-                              ),
+                              )),
                             ),
                           ],
                         ),
@@ -8835,7 +8932,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               border: Border.all(
                 color: colorScheme.outlineVariant.withValues(alpha: 0.6),
               ),
-              boxShadow: [
+              boxShadow: _admin ? null : [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.02),
                   blurRadius: 6,
@@ -8855,7 +8952,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         isAr
                             ? 'عرض $startItem-$endItem من $listed'
                             : 'Showing $startItem-$endItem of $listed',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onSurfaceVariant,
@@ -8878,7 +8976,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         isAr
                             ? 'صفحة ${currentPage + 1} من $totalPages'
                             : 'Page ${currentPage + 1} of $totalPages',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onPrimaryContainer,
@@ -8971,7 +9070,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             border: Border.all(
               color: colorScheme.outlineVariant.withValues(alpha: 0.6),
             ),
-            boxShadow: [
+            boxShadow: _admin ? null : [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.02),
                 blurRadius: 6,
@@ -8988,7 +9087,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   isAr
                       ? 'عرض $startItem-$endItem من إجمالي $listed'
                       : 'Showing $startItem-$endItem of $listed',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurfaceVariant,
@@ -9048,7 +9148,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       isAr
                           ? 'صفحة ${currentPage + 1} من $totalPages'
                           : 'Page ${currentPage + 1} of $totalPages',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onPrimaryContainer,
@@ -9127,7 +9228,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   : isAr
                   ? 'عرض 25 فاتورة إضافية (متبقي $remaining من $totalItems)'
                   : 'Load 25 More Invoices ($remaining of $totalItems remaining)',
-              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
             ),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
@@ -9154,7 +9255,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               isAr
                   ? 'تم عرض كافة الـ $totalItems فاتورة بالكامل'
                   : 'All $totalItems invoices displayed',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurfaceVariant,
@@ -9175,7 +9277,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 icon: const Icon(Icons.arrow_upward_rounded, size: 14),
                 label: Text(
                   isAr ? 'الرجوع للأعلى' : 'Back to top',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                  style: adminStyle(context, const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                 ),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -9203,7 +9305,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         child: Center(
           child: Text(
             strings.noMatchingInvoices,
-            style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+            style: adminStyle(context, TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
           ),
         ),
       );
@@ -9221,12 +9323,12 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               const SizedBox(width: 6),
               Text(
                 strings.receiptDetailsTitle,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                style: adminStyle(context, const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
               ),
               const Spacer(),
               Text(
                 '${products.length} ${strings.itemsCountLabel}',
-                style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                style: adminStyle(context, TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
               ),
             ],
           ),
@@ -9250,13 +9352,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   dataRowMinHeight: 40,
                   dataRowMaxHeight: 64,
                   columns: [
-                    DataColumn(label: Text('#', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                    DataColumn(label: Text(strings.productNameCol, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                    DataColumn(label: Text(strings.barcodeCol, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                    DataColumn(label: Text(strings.quantityCol, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                    DataColumn(label: Text('${strings.unitPriceCol} (${activeCountry.currencySymbol})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                    DataColumn(label: Text('${strings.totalPriceCol} (${activeCountry.currencySymbol})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                    DataColumn(label: Text(strings.itemCategoryCol, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                    DataColumn(label: Text('#', style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
+                    DataColumn(label: Text(strings.productNameCol, style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
+                    DataColumn(label: Text(strings.barcodeCol, style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
+                    DataColumn(label: Text(strings.quantityCol, style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
+                    DataColumn(label: Text('${strings.unitPriceCol} (${activeCountry.currencySymbol})', style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
+                    DataColumn(label: Text('${strings.totalPriceCol} (${activeCountry.currencySymbol})', style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
+                    DataColumn(label: Text(strings.itemCategoryCol, style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
                   ],
                   rows: List.generate(products.length, (index) {
                     final item = products[index];
@@ -9270,17 +9372,17 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
 
                     return DataRow(
                       cells: [
-                        DataCell(Text('${index + 1}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
+                        DataCell(Text('${index + 1}', style: adminStyle(context, const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)))),
                         DataCell(
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 220),
                             child: Text(
                               name,
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontSize: 12,
                                 fontWeight: isPromo ? FontWeight.bold : FontWeight.normal,
                                 color: isPromo ? colorScheme.primary : colorScheme.onSurface,
-                              ),
+                              )),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -9305,11 +9407,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                         const SizedBox(width: 4),
                                         Text(
                                           barcode,
-                                          style: const TextStyle(
+                                          style: adminStyle(context, const TextStyle(
                                             fontFamily: 'monospace',
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                          ),
+                                          )),
                                         ),
                                       ],
                                     ),
@@ -9317,19 +9419,19 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 )
                               : Text(
                                   '-',
-                                  style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                                  style: adminStyle(context, TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
                                 ),
                         ),
-                        DataCell(Text('$qty', style: const TextStyle(fontSize: 12))),
-                        DataCell(Text(price.toStringAsFixed(2), style: const TextStyle(fontSize: 12))),
+                        DataCell(Text('$qty', style: adminStyle(context, const TextStyle(fontSize: 12)))),
+                        DataCell(Text(price.toStringAsFixed(2), style: adminStyle(context, const TextStyle(fontSize: 12)))),
                         DataCell(Column(
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(lineLabel.primary, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            Text(lineLabel.primary, style: adminStyle(context, const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
                             if (lineLabel.grossNote != null)
-                              Text(lineLabel.grossNote!, style: TextStyle(fontSize: 9, color: colorScheme.outline)),
+                              Text(lineLabel.grossNote!, style: adminStyle(context, TextStyle(fontSize: 9, color: colorScheme.outline))),
                           ],
                         )),
                         DataCell(
@@ -9353,11 +9455,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 ],
                                 Text(
                                   isPromo ? strings.includedInPromo : strings.generalItem,
-                                  style: TextStyle(
+                                  style: adminStyle(context, TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
                                     color: isPromo ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
-                                  ),
+                                  )),
                                 ),
                               ],
                             ),

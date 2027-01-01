@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../../core/widgets/m3_progress_indicators.dart';
 import '../../../../core/widgets/m3_list_tile.dart';
+import '../../../../core/theme/admin_look.dart';
+import '../../../../core/widgets/admin_scope.dart';
 
 /// Data Model for Branch / Chain Analytics Visualization Item
 class BranchChartItem {
@@ -90,7 +91,7 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
       return Center(
         child: Text(
           widget.isAr ? 'لا توجد بيانات متاحة للرسم البياني' : 'No data available for chart',
-          style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+          style: adminText(context, color: colorScheme.onSurfaceVariant),
         ),
       );
     }
@@ -168,7 +169,8 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
                           value: val > 0 ? val : 0.001,
                           title: isTouched ? '${item.percentageOfTotal.toStringAsFixed(1)}%' : '',
                           radius: radius,
-                          titleStyle: GoogleFonts.cairo(
+                          titleStyle: adminText(
+                            context,
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
@@ -255,7 +257,8 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
           children: [
             Text(
               touchedItem.name,
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: isCompact ? 10 : 11.5,
                 fontWeight: FontWeight.bold,
                 color: colorScheme.onSurface,
@@ -270,7 +273,8 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
               isRevenue
                   ? '${touchedItem.totalRevenue.toStringAsFixed(0)} ${widget.activeCountry.currencySymbol}'
                   : '${touchedItem.receiptCount} ${widget.isAr ? "فاتورة" : "rcpts"}',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: isCompact ? 11 : 13,
                 fontWeight: FontWeight.w900,
                 color: touchedItem.color,
@@ -287,7 +291,8 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
               ),
               child: Text(
                 '${touchedItem.percentageOfTotal.toStringAsFixed(1)}%',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: isCompact ? 9 : 10.5,
                   fontWeight: FontWeight.bold,
                   color: touchedItem.color,
@@ -320,7 +325,8 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
           const SizedBox(height: 2),
           Text(
             isRevenue ? (widget.isAr ? 'إجمالي المبيعات' : 'Total Sales') : (widget.isAr ? 'إجمالي الفواتير' : 'Total Receipts'),
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: isCompact ? 9.5 : 10.5,
               fontWeight: FontWeight.w600,
               color: colorScheme.onSurfaceVariant,
@@ -331,7 +337,8 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
             isRevenue
                 ? '${metricTotal.toStringAsFixed(0)} ${widget.activeCountry.currencySymbol}'
                 : '${metricTotal.toInt()}',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: isCompact ? 12 : 14,
               fontWeight: FontWeight.w900,
               color: colorScheme.primary,
@@ -395,7 +402,8 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
                   constraints: const BoxConstraints(maxWidth: 140),
                   child: Text(
                     item.name,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 11.5,
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                       color: isSelected ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
@@ -407,7 +415,8 @@ class _BranchChainDonutChartState extends State<BranchChainDonutChart> {
                 const SizedBox(width: 6),
                 Text(
                   '${item.percentageOfTotal.toStringAsFixed(1)}%',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     color: item.color,
@@ -500,7 +509,7 @@ class _BranchChainBarChartState extends State<BranchChainBarChart> {
       return Center(
         child: Text(
           widget.isAr ? 'لا توجد بيانات للمقارنة' : 'No data for comparison',
-          style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+          style: adminText(context, color: colorScheme.onSurfaceVariant),
         ),
       );
     }
@@ -548,7 +557,8 @@ class _BranchChainBarChartState extends State<BranchChainBarChart> {
 
                         return BarTooltipItem(
                           '$displayName\n',
-                          GoogleFonts.cairo(
+                          adminText(
+                            context,
                             color: colorScheme.onInverseSurface,
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
@@ -556,7 +566,8 @@ class _BranchChainBarChartState extends State<BranchChainBarChart> {
                           children: [
                             TextSpan(
                               text: '$valStr (${item.percentageOfTotal.toStringAsFixed(1)}%)',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 color: colorScheme.primaryContainer,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 11,
@@ -653,7 +664,8 @@ class _BranchChainBarChartState extends State<BranchChainBarChart> {
                                   children: [
                                     Text(
                                       primaryVal,
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: isCompact ? 10 : 11,
                                         fontWeight: FontWeight.bold,
                                         color: isTouched ? colorScheme.onPrimaryContainer : item.color,
@@ -663,7 +675,8 @@ class _BranchChainBarChartState extends State<BranchChainBarChart> {
                                     ),
                                     Text(
                                       pctText,
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 9,
                                         fontWeight: FontWeight.w600,
                                         color: isTouched
@@ -695,7 +708,8 @@ class _BranchChainBarChartState extends State<BranchChainBarChart> {
                           }
                           return Text(
                             label,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               color: colorScheme.onSurfaceVariant,
                               fontSize: 10,
                             ),
@@ -727,7 +741,8 @@ class _BranchChainBarChartState extends State<BranchChainBarChart> {
                               width: isCompact ? 60 : 96,
                               child: Text(
                                 displayName,
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: isCompact ? 9.5 : 11,
                                   fontWeight: isTouched ? FontWeight.bold : FontWeight.w600,
                                   color: isTouched ? colorScheme.primary : colorScheme.onSurface,
@@ -822,11 +837,12 @@ class BranchChainLeaderboardList extends StatelessWidget {
       return Center(
         child: Text(
           isAr ? 'لا توجد بيانات متاحة' : (isHi ? 'कोई डेटा उपलब्ध नहीं है' : 'No items recorded'),
-          style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+          style: adminText(context, color: colorScheme.onSurfaceVariant),
         ),
       );
     }
 
+    final admin = AdminScope.of(context);
     return ListView.separated(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -842,7 +858,8 @@ class BranchChainLeaderboardList extends StatelessWidget {
 
         return Container(
           padding: EdgeInsets.all(isMobile ? 12 : 16),
-          decoration: BoxDecoration(
+          // On the admin side the rows are plain list rows between dividers.
+          decoration: admin ? null : BoxDecoration(
             color: colorScheme.surface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -867,7 +884,7 @@ class BranchChainLeaderboardList extends StatelessWidget {
               Row(
                 children: [
                   // Rank Medal / Badge
-                  _buildRankBadge(rank: rank, color: item.color, colorScheme: colorScheme),
+                  _buildRankBadge(context, rank: rank, color: item.color, colorScheme: colorScheme),
                   const SizedBox(width: 10),
 
                   // Branch / Chain Name
@@ -877,7 +894,8 @@ class BranchChainLeaderboardList extends StatelessWidget {
                       children: [
                         Text(
                           item.name,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontWeight: FontWeight.bold,
                             fontSize: isMobile ? 12.5 : 14,
                             color: colorScheme.onSurface,
@@ -897,7 +915,8 @@ class BranchChainLeaderboardList extends StatelessWidget {
                               item.isChain
                                   ? (isAr ? 'سلسلة تجارية' : (isHi ? 'रिटेल चेन' : 'Retail Chain'))
                                   : (isAr ? 'فرع / منفذ بيع' : (isHi ? 'शाखा आउटलेट' : 'Store Outlet')),
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                                 color: colorScheme.onSurfaceVariant,
@@ -906,7 +925,8 @@ class BranchChainLeaderboardList extends StatelessWidget {
                             const SizedBox(width: 8),
                             Text(
                               '• ${isAr ? "متوسط الفاتورة: " : (isHi ? "• औसत रसीद: " : "• Avg: ")}${item.avgTicket.toStringAsFixed(1)} ${activeCountry.currencySymbol}',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 10.5,
                                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
                               ),
@@ -923,7 +943,8 @@ class BranchChainLeaderboardList extends StatelessWidget {
                     children: [
                       Text(
                         '${item.totalRevenue.toStringAsFixed(1)} ${activeCountry.currencySymbol}',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontWeight: FontWeight.w900,
                           fontSize: isMobile ? 13 : 15,
                           color: colorScheme.primary,
@@ -931,7 +952,8 @@ class BranchChainLeaderboardList extends StatelessWidget {
                       ),
                       Text(
                         '${item.receiptCount} ${isAr ? "فاتورة" : (isHi ? "रसीदें" : "receipts")}',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.onSurfaceVariant,
@@ -949,11 +971,12 @@ class BranchChainLeaderboardList extends StatelessWidget {
                 children: [
                   Text(
                     isAr ? 'الحصة من المبيعات' : (isHi ? 'बिक्री शेयर' : 'Sales Share'),
-                    style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                    style: adminText(context, fontSize: 11, color: colorScheme.onSurfaceVariant),
                   ),
                   Text(
                     '${item.percentageOfTotal.toStringAsFixed(1)}%',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                       color: item.color,
@@ -975,7 +998,7 @@ class BranchChainLeaderboardList extends StatelessWidget {
     );
   }
 
-  Widget _buildRankBadge({
+  Widget _buildRankBadge(BuildContext context, {
     required int rank,
     required Color color,
     required ColorScheme colorScheme,
@@ -1031,7 +1054,8 @@ class BranchChainLeaderboardList extends StatelessWidget {
       child: Center(
         child: Text(
           '#$rank',
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontWeight: FontWeight.bold,
             fontSize: 12,
             color: color,
@@ -1081,6 +1105,7 @@ class BranchPerformanceKpiRow extends StatelessWidget {
           return Column(
             children: [
               _buildMiniKpi(
+ context,
                 icon: isChainMode ? Icons.corporate_fare_rounded : Icons.store_rounded,
                 title: isChainMode
                     ? (isAr ? 'إجمالي السلاسل' : (isHi ? 'कुल रिटेल चेन' : 'Total Chains'))
@@ -1090,6 +1115,7 @@ class BranchPerformanceKpiRow extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _buildMiniKpi(
+ context,
                 icon: Icons.emoji_events_rounded,
                 title: isChainMode
                     ? (isAr ? 'السلسلة الأعلى مبيعاً' : (isHi ? 'शीर्ष रिटेल चेन' : 'Top Chain'))
@@ -1100,6 +1126,7 @@ class BranchPerformanceKpiRow extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _buildMiniKpi(
+ context,
                 icon: Icons.query_stats_rounded,
                 title: isAr ? 'متوسط مبيعات المنفذ' : (isHi ? 'औसत आउटलेट बिक्री' : 'Avg Outlet Sales'),
                 value: '${NumberFormat('#,##0.#').format(avgRevenuePerEntity)} ${activeCountry.currencySymbol}',
@@ -1113,6 +1140,7 @@ class BranchPerformanceKpiRow extends StatelessWidget {
           children: [
             Expanded(
               child: _buildMiniKpi(
+ context,
                 icon: isChainMode ? Icons.corporate_fare_rounded : Icons.store_rounded,
                 title: isChainMode
                     ? (isAr ? 'إجمالي السلاسل' : (isHi ? 'कुल रिटेल चेन' : 'Total Chains'))
@@ -1125,6 +1153,7 @@ class BranchPerformanceKpiRow extends StatelessWidget {
             Expanded(
               flex: 2,
               child: _buildMiniKpi(
+ context,
                 icon: Icons.emoji_events_rounded,
                 title: isChainMode
                     ? (isAr ? 'السلسلة الأعلى مبيعاً' : (isHi ? 'शीर्ष रिटेल चेन' : 'Top Chain'))
@@ -1138,6 +1167,7 @@ class BranchPerformanceKpiRow extends StatelessWidget {
             Expanded(
               flex: 2,
               child: _buildMiniKpi(
+ context,
                 icon: Icons.query_stats_rounded,
                 title: isAr ? 'متوسط مبيعات المنفذ' : (isHi ? 'औसत आउटलेट बिक्री' : 'Avg Outlet Sales'),
                 value: '${NumberFormat('#,##0.#').format(avgRevenuePerEntity)} ${activeCountry.currencySymbol}',
@@ -1150,19 +1180,21 @@ class BranchPerformanceKpiRow extends StatelessWidget {
     );
   }
 
-  Widget _buildMiniKpi({
+  Widget _buildMiniKpi(BuildContext context, {
     required IconData icon,
     required String title,
     required String value,
     String? subtitle,
     required Color color,
   }) {
+    final admin = AdminScope.of(context);
+    if (admin) color = colorScheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        color: admin ? colorScheme.surfaceContainer : colorScheme.surface,
+        borderRadius: BorderRadius.circular(admin ? 12 : 14),
+        border: admin ? null : Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Row(
         children: [
@@ -1182,7 +1214,8 @@ class BranchPerformanceKpiRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11,
                     color: colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
@@ -1192,7 +1225,8 @@ class BranchPerformanceKpiRow extends StatelessWidget {
                 ),
                 Text(
                   value,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurface,
@@ -1203,7 +1237,8 @@ class BranchPerformanceKpiRow extends StatelessWidget {
                 if (subtitle != null)
                   Text(
                     subtitle,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 10.5,
                       fontWeight: FontWeight.bold,
                       color: color,

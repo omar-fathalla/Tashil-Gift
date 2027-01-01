@@ -2,12 +2,12 @@ import 'package:al_mraay/core/constants/ai_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../../core/services/retail_chains_service.dart';
 import '../../../../core/services/smart_branch_matcher_service.dart';
 import '../../../../core/utils/arabic_numbers_utils.dart';
 import '../../domain/retail_chain_model.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Result object returned to the campaign builder
 class SmartBranchImportResult {
@@ -58,7 +58,7 @@ class SmartBranchBatchImporterDialog extends ConsumerStatefulWidget {
 }
 
 class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatchImporterDialog> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   int _activeTab = 0; // 0: Text, 1: Excel, 2: Image
   final _textController = TextEditingController();
@@ -240,7 +240,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('تنبيه: $e', style: GoogleFonts.cairo()),
+            content: Text('تنبيه: $e', style: adminText(context)),
             backgroundColor: colorScheme.onErrorContainer,
           ),
         );
@@ -324,9 +324,8 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           SnackBar(
             content: Text(
               'تم تسجيل وتوثيق $registeredCount فرعاً جديداً في النظام بنجاح! ✓',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
-            backgroundColor: colorScheme.onTertiaryFixedVariant,
           ),
         );
       }
@@ -357,17 +356,16 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+              Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.onInverseSurface, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'تم نسخ رسالة طلب بونات الكاشير إلى الحافظة بنجاح! جاهزة للإرسال للعميل عبر واتساب أو الإيميل. 📋',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
           ),
-          backgroundColor: colorScheme.onTertiaryFixedVariant,
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 4),
         ),
@@ -425,9 +423,8 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           SnackBar(
             content: Text(
               'تم توثيق وتسجيل فرع "$arabicName" في النظام بنجاح! ✓',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
-            backgroundColor: colorScheme.onTertiaryFixedVariant,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -490,9 +487,8 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           SnackBar(
             content: Text(
               'تم تسجيل سلسلة "$chainName" في النظام بنجاح! ✓ تحولت فروعها تلقائياً إلى فروع جديدة مهيأة للتسجيل.',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
-            backgroundColor: colorScheme.primary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -570,9 +566,8 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           SnackBar(
             content: Text(
               'تم تسجيل $registeredCount سلاسل جديدة في النظام بنجاح! ✓ أصبحت كافة الفروع جاهزة للتسجيل الآن.',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
-            backgroundColor: colorScheme.primary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -639,11 +634,10 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 880, maxHeight: 740),
@@ -689,11 +683,11 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
               children: [
                 Text(
                   'استيراد وتحديد الفروع بالذكاء الاصطناعي (Smart Branch Importer)',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
                 ),
                 Text(
                   'ألصق قائمة نصية، ارفع ملف إكسيل أو صورة لفحص ومطابقة كافة الفروع بضغطة زر واحدة',
-                  style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -740,17 +734,17 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
 
           // Tab 0: Text Paste
           if (_activeTab == 0) ...[
-            Row(
+            Wrap(
+alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4,
               children: [
                 Text(
                   'انسخ الجدول من إيميل، واتساب أو إكسيل والصقه هنا مباشرة:',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                 ),
-                const Spacer(),
                 TextButton.icon(
                   onPressed: _loadSampleData,
                   icon: const Icon(Icons.lightbulb_outline_rounded, size: 16),
-                  label: Text('تجربة نموذج الـ 21 فرعاً', style: GoogleFonts.cairo(fontSize: 12)),
+                  label: Text('تجربة نموذج الـ 21 فرعاً', style: adminText(context, fontSize: 12)),
                 ),
               ],
             ),
@@ -758,7 +752,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
             TextField(
               controller: _textController,
               maxLines: 10,
-              style: GoogleFonts.cairo(fontSize: 12.5),
+              style: adminText(context, fontSize: 12.5),
               decoration: InputDecoration(
                 hintText: '''مثال:
 1 Carrefour   El Maadi
@@ -766,10 +760,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
 6 Hyper One   Zayed
 12 Gomla   El Montzah
 21 Spinneys   MOA''',
-                hintStyle: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
-                filled: true,
-                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                hintStyle: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
               ),
             ),
           ]
@@ -778,7 +769,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           else if (_activeTab == 1) ...[
             Text(
               'اختر ملف إكسيل (.xlsx) أو ملف CSV يحتوي على أعمدة السلاسل والفروع:',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
             ),
             const SizedBox(height: 12),
             InkWell(
@@ -802,14 +793,14 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                     const SizedBox(height: 12),
                     Text(
                       _excelBytes != null ? _excelFileName : 'اضغط لاختيار ملف الإكسيل أو CSV',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       _excelBytes != null
                           ? '${(_excelBytes!.length / 1024).toStringAsFixed(1)} كيلوبايت • جاهز للفحص'
                           : 'يدعم صيغ .xlsx و .csv مع كشف تلقائي للأعمدة',
-                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -823,7 +814,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
               children: [
                 Text(
                   'اختر صورة لقطة شاشة للجدول أو ملف PDF مصور:',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 const Spacer(),
                 Container(
@@ -839,7 +830,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                       const SizedBox(width: 4),
                       Text(
                         '${AiModels.helperServicesConstLabel} Vision',
-                        style: GoogleFonts.cairo(fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
+                        style: adminText(context, fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
                       ),
                     ],
                   ),
@@ -868,14 +859,14 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                     const SizedBox(height: 12),
                     Text(
                       _imageBytes != null ? _imageFileName : 'اضغط لرفع لقطة الشاشة أو صورة الجدول',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       _imageBytes != null
                           ? '${(_imageBytes!.length / 1024).toStringAsFixed(1)} كيلوبايت • جاهز للتحليل الذكي'
                           : 'يدعم صيغ JPG, PNG, WEBP, PDF مع التعرف الضوئي التلقائي',
-                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -901,7 +892,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                   Expanded(
                     child: Text(
                       _analyzingMessage,
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.primary),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.primary),
                     ),
                   ),
                 ],
@@ -980,7 +971,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                       icon: const Icon(Icons.copy_rounded, size: 15),
                       label: Text(
                         '📋 طلب بونات الكاشير (WhatsApp)',
-                        style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                        style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                       ),
                     ),
 
@@ -999,7 +990,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                             : const Icon(Icons.domain_add_rounded, size: 15),
                         label: Text(
                           '+ تسجيل السلاسل (${summary.unknownChainsCount})',
-                          style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                         ),
                       ),
 
@@ -1018,7 +1009,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                             : const Icon(Icons.add_business_rounded, size: 15),
                         label: Text(
                           '+ تسجيل الفروع (${summary.newBranchesCount})',
-                          style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                         ),
                       ),
                   ],
@@ -1052,12 +1043,12 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                 ),
                 Text(
                   'تم تحديد ${_selectedIndices.length} من ${summary.items.length} فرع للتطبيق في الحملة',
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
                 TextButton(
                   onPressed: () => setState(() => _summary = null),
-                  child: Text('تعديل المدخلات', style: GoogleFonts.cairo(fontSize: 11.5)),
+                  child: Text('تعديل المدخلات', style: adminText(context, fontSize: 11.5)),
                 ),
               ],
             ),
@@ -1106,7 +1097,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                           alignment: Alignment.center,
                           child: Text(
                             '${item.rawItem.rowNumber}',
-                            style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.outline),
+                            style: adminText(context, fontSize: 11, color: colorScheme.outline),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -1116,12 +1107,12 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: colorScheme.primaryFixedDim),
                           ),
                           child: Text(
                             item.canonicalChainName.isNotEmpty ? item.canonicalChainName : item.rawItem.rawChain,
-                            style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer),
+                            style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -1135,7 +1126,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                                 children: [
                                   Text(
                                     item.rawItem.rawBranch,
-                                    style: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.bold),
+                                    style: adminText(context, fontSize: 12.5, fontWeight: FontWeight.bold),
                                   ),
                                   if (item.matchedBranchName != null && item.matchedBranchName != item.rawItem.rawBranch) ...[
                                     const SizedBox(width: 6),
@@ -1143,14 +1134,14 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                                     const SizedBox(width: 6),
                                     Text(
                                       item.matchedBranchName!,
-                                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onTertiaryFixedVariant, fontWeight: FontWeight.w600),
+                                      style: adminText(context, fontSize: 12, color: colorScheme.onTertiaryFixedVariant, fontWeight: FontWeight.w600),
                                     ),
                                   ],
                                 ],
                               ),
                               Text(
                                 'المدينة: ${item.suggestedCity} • النص الأصلي: ${item.rawItem.rawChain} - ${item.rawItem.rawBranch}',
-                                style: GoogleFonts.cairo(fontSize: 10.5, color: colorScheme.outline),
+                                style: adminText(context, fontSize: 10.5, color: colorScheme.outline),
                               ),
                             ],
                           ),
@@ -1163,10 +1154,8 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                             _buildStatusBadge(item.status),
                             if (item.status == BranchMatchStatus.unknownChain) ...[
                               const SizedBox(width: 6),
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: colorScheme.primary,
-                                  foregroundColor: Colors.white,
+                              FilledButton.icon(
+                                style: FilledButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                   visualDensity: VisualDensity.compact,
                                 ),
@@ -1176,7 +1165,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                                 icon: const Icon(Icons.add_circle_outline_rounded, size: 13),
                                 label: Text(
                                   '+ تسجيل السلسلة ("${item.canonicalChainName.isNotEmpty ? item.canonicalChainName : item.rawItem.rawChain}")',
-                                  style: GoogleFonts.cairo(fontSize: 10.5, fontWeight: FontWeight.bold),
+                                  style: adminText(context, fontSize: 10.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ] else if (item.status == BranchMatchStatus.newBranch) ...[
@@ -1192,7 +1181,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
                                 icon: const Icon(Icons.add_business_rounded, size: 13),
                                 label: Text(
                                   '+ حفظ هذا الفرع',
-                                  style: GoogleFonts.cairo(fontSize: 10.5, fontWeight: FontWeight.bold),
+                                  style: adminText(context, fontSize: 10.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ],
@@ -1219,7 +1208,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
       ),
       child: DropdownButtonHideUnderline(
@@ -1228,7 +1217,8 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           icon: const Icon(Icons.arrow_drop_down_rounded, size: 20),
           borderRadius: BorderRadius.circular(12),
           dropdownColor: Theme.of(context).cardColor,
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontSize: 12,
             fontWeight: FontWeight.bold,
             color: colorScheme.onSurface,
@@ -1297,14 +1287,14 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(value, style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
-            Text(label, style: GoogleFonts.cairo(fontSize: 10.5, color: color)),
+            Text(value, style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: color)),
+            Text(label, style: adminText(context, fontSize: 10.5, color: color)),
           ],
         ),
       ),
@@ -1318,7 +1308,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: colorScheme.tertiaryContainer,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: colorScheme.tertiaryFixedDim),
           ),
           child: Row(
@@ -1326,7 +1316,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
             children: [
               Icon(Icons.check_circle_rounded, size: 13, color: colorScheme.tertiary),
               const SizedBox(width: 4),
-              Text('متطابق بدقة ✓', style: GoogleFonts.cairo(fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer)),
+              Text('متطابق بدقة ✓', style: adminText(context, fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer)),
             ],
           ),
         );
@@ -1335,7 +1325,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: colorScheme.primaryFixedDim),
           ),
           child: Row(
@@ -1343,7 +1333,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
             children: [
               Icon(Icons.auto_awesome_rounded, size: 13, color: colorScheme.primary),
               const SizedBox(width: 4),
-              Text('مطابقة ذكية', style: GoogleFonts.cairo(fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer)),
+              Text('مطابقة ذكية', style: adminText(context, fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer)),
             ],
           ),
         );
@@ -1352,7 +1342,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: colorScheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: colorScheme.primaryFixedDim),
           ),
           child: Row(
@@ -1360,7 +1350,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
             children: [
               Icon(Icons.info_outline_rounded, size: 13, color: colorScheme.onSecondaryContainer),
               const SizedBox(width: 4),
-              Text('فرع جديد', style: GoogleFonts.cairo(fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer)),
+              Text('فرع جديد', style: adminText(context, fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer)),
             ],
           ),
         );
@@ -1369,7 +1359,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: colorScheme.errorContainer,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: colorScheme.errorContainer),
           ),
           child: Row(
@@ -1377,7 +1367,7 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
             children: [
               Icon(Icons.warning_amber_rounded, size: 13, color: colorScheme.error),
               const SizedBox(width: 4),
-              Text('سلسلة غير معروفة', style: GoogleFonts.cairo(fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onErrorContainer)),
+              Text('سلسلة غير معروفة', style: adminText(context, fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onErrorContainer)),
             ],
           ),
         );
@@ -1396,25 +1386,25 @@ class _SmartBranchBatchImporterDialogState extends ConsumerState<SmartBranchBatc
           const Spacer(),
 
           if (_summary == null) ...[
-            FilledButton.icon(
-              onPressed: _isAnalyzing ? null : _runAnalysis,
+            Flexible(child: FilledButton.icon(
+                onPressed: _isAnalyzing ? null : _runAnalysis,
               icon: _isAnalyzing
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.flash_on_rounded, size: 18),
               label: Text(
                 _isAnalyzing ? 'جارٍ الفحص...' : '⚡ فحص ومطابقة الفروع',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
-            ),
+            )),
           ] else ...[
-            FilledButton.icon(
-              onPressed: _selectedIndices.isEmpty ? null : _applySelectionToCampaign,
-              icon: const Icon(Icons.check_circle_rounded, size: 18),
+            Flexible(child: FilledButton.icon(
+                onPressed: _selectedIndices.isEmpty ? null : _applySelectionToCampaign,
+                icon: const Icon(Icons.check_circle_rounded, size: 18),
               label: Text(
                 '🚀 اعتماد وتحديد الـ (${_selectedIndices.length}) فرع في الحملة',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
-            ),
+            )),
           ],
         ],
       ),

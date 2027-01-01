@@ -8,7 +8,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/firebase_scope.dart';
 import '../domain/campaign_doc_size.dart';
 import '../domain/campaign_product_set_editor.dart';
@@ -31,6 +30,7 @@ import '../../../core/services/campaign_ai_assistant_service.dart';
 import '../../../core/services/partner_portal_auth_service.dart';
 import '../../../core/services/firestore_pending_writes.dart';
 import '../../../core/update/page_reload.dart';
+import '../../../core/theme/admin_theme.dart';
 import '../../../core/utils/leave_page_guard.dart';
 import '../data/campaign_content_repository.dart';
 import '../domain/company_model.dart';
@@ -53,6 +53,7 @@ import 'widgets/campaign_try_receipt_dialog.dart';
 import 'widgets/campaign_save_pending_banner.dart';
 import 'widgets/campaign_size_warning_dialog.dart';
 import 'widgets/campaign_wheel_branding_editor.dart';
+import '../../../core/theme/admin_look.dart';
 
 
 class CreateEventScreen extends ConsumerStatefulWidget {
@@ -95,7 +96,7 @@ class RuleConflictIssue {
 }
 
 class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   final _formKey = GlobalKey<FormState>();
 
@@ -463,7 +464,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (!loading && error == null) return false;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(error ?? 'لسه بنحمّل منتجات الحملة، استنى ثواني وجرّب تاني.', style: GoogleFonts.cairo()),
+        content: Text(error ?? 'لسه بنحمّل منتجات الحملة، استنى ثواني وجرّب تاني.', style: adminText(context)),
         backgroundColor: error != null ? Theme.of(context).colorScheme.error : null,
       ),
     );
@@ -526,7 +527,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       debugPrint('TAG-39: branches of chain $chainId not loaded: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر تحميل فروع السلسلة. اتأكد من النت وافتح السلسلة تاني.', style: GoogleFonts.cairo())),
+          SnackBar(content: Text('تعذر تحميل فروع السلسلة. اتأكد من النت وافتح السلسلة تاني.', style: adminText(context))),
         );
       }
     } finally {
@@ -552,16 +553,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final theme = Theme.of(ctx);
-          final colorScheme = theme.colorScheme;
+          final colorScheme = adminColors(context);
 
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             title: Row(
               children: [
                 Icon(Icons.add_business_rounded, color: colorScheme.primary),
                 const SizedBox(width: 10),
-                Text('إضافة سلسلة تجارية جديدة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text('إضافة سلسلة تجارية جديدة', style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16)),
               ],
             ),
             content: SingleChildScrollView(
@@ -571,7 +571,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 children: [
                   Text(
                     'أدخل اسم السلسلة الجديدة لإضافتها فوراً إلى قائمة سلاسل النظام واختيارها لهذه الحملة.',
-                    style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                    style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 14),
                   TextField(
@@ -580,9 +580,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     decoration: InputDecoration(
                       labelText: 'اسم السلسلة التجارية *',
                       hintText: 'مثال: كارفور أو سبينس أو خير زمان',
-                      filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ],
@@ -638,7 +635,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   }
                 },
                 icon: isSaving
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.check_rounded, size: 18),
                 label: const Text('إضافة واختيار'),
               ),
@@ -683,9 +680,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           SnackBar(
             content: Text(
               'تم استيراد واعتماد ${result.totalBranchesCount} فرعاً عبر ${result.chainIds.length} سلاسل تجارية في الحملة بنجاح! ✓',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
-            backgroundColor: colorScheme.onTertiaryFixedVariant,
             duration: const Duration(seconds: 4),
           ),
         );
@@ -713,16 +709,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final theme = Theme.of(ctx);
-          final colorScheme = theme.colorScheme;
+          final colorScheme = adminColors(context);
 
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             title: Row(
               children: [
                 Icon(Icons.add_location_alt_rounded, color: colorScheme.secondary),
                 const SizedBox(width: 10),
-                Text('إضافة فرع جديد لـ ($effectiveChainName)', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15)),
+                Text('إضافة فرع جديد لـ ($effectiveChainName)', style: adminText(context, fontWeight: FontWeight.bold, fontSize: 15)),
               ],
             ),
             content: SingleChildScrollView(
@@ -734,9 +729,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     decoration: InputDecoration(
                       labelText: 'اسم الفرع *',
                       hintText: 'مثال: فرع الهانوفيل أو فرع سموحة',
-                      filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -745,9 +737,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     decoration: InputDecoration(
                       labelText: 'المحافظة / المنطقة',
                       hintText: 'مثال: الإسكندرية (العجمي)',
-                      filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -757,9 +746,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     decoration: InputDecoration(
                       labelText: 'كود الفرع (اختياري)',
                       hintText: 'مثال: FAT-HNF',
-                      filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ],
@@ -1102,7 +1088,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           Expanded(
             child: Text(
               'العرض على الأصناف اللي اخترتها بس: بالباركود الأول، ولو مفيش باركود بالاسم الكامل للصنف.',
-              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
             ),
           ),
         ],
@@ -1358,7 +1344,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     required String selectedBrand,
     required Function(String) onSelectBrand,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     final List<Map<String, dynamic>> brandItems = [
       {'name': '', 'label': 'كافة المنتجات ($totalCount)'},
     ];
@@ -1413,7 +1399,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             child: ChoiceChip(
               label: Text(
                 item['label'] as String,
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 11.5,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                   color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
@@ -1435,11 +1422,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   }
 
   Future<void> _showProductSelectorDialog() async {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     if (_companyProducts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('لا توجد منتجات مسجلة في كتالوج هذه الشركة حالياً.', style: GoogleFonts.cairo()),
+          content: Text('لا توجد منتجات مسجلة في كتالوج هذه الشركة حالياً.', style: adminText(context)),
           backgroundColor: colorScheme.error,
           behavior: SnackBarBehavior.floating,
         ),
@@ -1469,7 +1456,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 filteredProducts.every((p) => selectedSet.contains(p.productName));
 
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               backgroundColor: colorScheme.surface,
               titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1491,14 +1478,16 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       children: [
                         Text(
                           'تخصيص منتجات العرض من الكتالوج',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
                           ),
                         ),
                         Text(
                           'حدد الأصناف المستهدفة فقط إذا كنت تريد حصر الحملة في منتجات معينة',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -1516,10 +1505,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   children: [
                     const SizedBox(height: 8),
                     TextFormField(
-                      style: GoogleFonts.cairo(fontSize: 14),
+                      style: adminText(context, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: _getSearchHintText(companySlug: effectiveSlug),
-                        hintStyle: GoogleFonts.cairo(fontSize: 12.5),
+                        hintStyle: adminText(context, fontSize: 12.5),
                         prefixIcon: const Icon(Icons.search_rounded, size: 20),
                         suffixIcon: searchQuery.isNotEmpty
                             ? IconButton(
@@ -1529,13 +1518,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 },
                               )
                             : null,
-                        filled: true,
-                        fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
                       ),
                       onChanged: (val) {
                         setDialogState(() => searchQuery = val);
@@ -1554,7 +1537,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       ),
                       const SizedBox(height: 10),
                     ],
-                    Row(
+                    Wrap(
+alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1568,7 +1552,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             selectedSet.isEmpty
                                 ? 'الوضع الافتراضي (كافة المنتجات)'
                                 : 'محدد ${selectedSet.length} من أصل ${_companyProducts.length}',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: selectedSet.isNotEmpty
@@ -1577,7 +1562,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             ),
                           ),
                         ),
-                        const Spacer(),
                         TextButton.icon(
                           style: TextButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1590,7 +1574,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           ),
                           label: Text(
                             allFilteredSelected ? 'إلغاء تحديد المعروض' : 'تحديد المعروض (${filteredProducts.length})',
-                            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                            style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                           onPressed: () {
                             setDialogState(() {
@@ -1618,7 +1602,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             ),
                             child: Text(
                               'إلغاء التحديد',
-                              style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.error),
+                              style: adminText(context, fontSize: 12, color: colorScheme.error),
                             ),
                             onPressed: () {
                               setDialogState(() => selectedSet.clear());
@@ -1638,7 +1622,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   const SizedBox(height: 8),
                                   Text(
                                     'لا توجد منتجات مطابقة للبحث في قاعدة البيانات.',
-                                    style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+                                    style: adminText(context, color: colorScheme.onSurfaceVariant),
                                   ),
                                 ],
                               ),
@@ -1655,7 +1639,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                   title: Text(
                                     item.productName,
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                                       color: isSelected ? colorScheme.primary : colorScheme.onSurface,
                                       fontSize: 13,
@@ -1668,7 +1653,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                             const SizedBox(width: 4),
                                             Text(
                                               item.barcode,
-                                              style: GoogleFonts.robotoMono(
+                                              style: adminText(
+ context,
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.bold,
                                                 color: colorScheme.onSurfaceVariant,
@@ -1676,7 +1662,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                             ),
                                             if (item.unitSize.isNotEmpty) ...[
                                               const SizedBox(width: 8),
-                                              Text(item.unitSize, style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant)),
+                                              Text(item.unitSize, style: adminText(context, fontSize: 11, color: colorScheme.onSurfaceVariant)),
                                             ],
                                           ],
                                         )
@@ -1702,10 +1688,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               actions: [
                 OutlinedButton(
                   onPressed: () => Navigator.of(dialogContext).pop(),
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: Text('إلغاء', style: GoogleFonts.cairo()),
+                  child: Text('إلغاء', style: adminText(context)),
                 ),
                 FilledButton.icon(
                   icon: const Icon(Icons.check_rounded, size: 18),
@@ -1713,10 +1696,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     selectedSet.isEmpty || selectedSet.length == _companyProducts.length
                         ? 'تضمين كافة المنتجات تلقائياً'
                         : 'تأكيد تخصيص (${selectedSet.length} صنف)',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                  ),
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                   onPressed: () {
                     setState(() {
@@ -1912,8 +1892,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('تم توزيع المخزون المتاح بالتساوي على ${_selectedBranchIds.length} فرع.', style: GoogleFonts.cairo()),
-        backgroundColor: colorScheme.onTertiaryFixedVariant,
+        content: Text('تم توزيع المخزون المتاح بالتساوي على ${_selectedBranchIds.length} فرع.', style: adminText(context)),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -2022,7 +2001,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('✨ تم تحليل وهيكلة قواعد العرض وتحديث تعليمات قراءة الفواتير بنجاح!'),
-          backgroundColor: colorScheme.onTertiaryFixedVariant,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -2090,9 +2068,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         SnackBar(
           content: Text(
             AppStrings.of(ref).syncPromptSuccessMsg,
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: adminText(context, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: colorScheme.onTertiaryFixedVariant,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -2108,9 +2085,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           SnackBar(
             content: Text(
               isAr ? 'صنف هدية كلير غير متوفر في مخزون هدايا الشركة حالياً' : 'Clear gift is not in company stock',
-              style: GoogleFonts.cairo(),
+              style: adminText(context),
             ),
-            backgroundColor: colorScheme.onSecondaryFixedVariant,
           ),
         );
         return;
@@ -2138,9 +2114,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           SnackBar(
             content: Text(
               isAr ? 'صنف هدية تريزيمي غير متوفر في مخزون هدايا الشركة حالياً' : 'Tresemme gift is not in company stock',
-              style: GoogleFonts.cairo(),
+              style: adminText(context),
             ),
-            backgroundColor: colorScheme.onSecondaryFixedVariant,
           ),
         );
         return;
@@ -2168,9 +2143,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           SnackBar(
             content: Text(
               isAr ? 'صنف هدية تريزيمي غير متوفر في مخزون هدايا الشركة حالياً' : 'Tresemme gift is not in company stock',
-              style: GoogleFonts.cairo(),
+              style: adminText(context),
             ),
-            backgroundColor: colorScheme.onSecondaryFixedVariant,
           ),
         );
         return;
@@ -2436,8 +2410,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     required Function(List<CompanyProductItem> selectedItems) onConfirm,
   }) async {
     final strings = AppStrings.of(ref);
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final Set<String> selectedIds = Set<String>.from(initialSelectedIds);
     // TAG-102: a rule loaded from its product set (or an older rule) keeps
     // barcodes and names, not catalog ids. Tick the catalog products they name.
@@ -2481,7 +2454,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       Expanded(
                         child: Text(
                           strings.chooseProductsFromCatalogTitle,
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
+                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 15),
                         ),
                       ),
                     ],
@@ -2491,10 +2464,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     onChanged: (val) => setDialogState(() => searchQuery = val),
                     decoration: InputDecoration(
                       hintText: _getSearchHintText(companySlug: effectiveSlug),
-                      hintStyle: GoogleFonts.cairo(fontSize: 12.5),
+                      hintStyle: adminText(context, fontSize: 12.5),
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       isDense: true,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     ),
                   ),
@@ -2518,7 +2490,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         icon: const Icon(Icons.select_all_rounded, size: 16),
                         label: Text(
                           'تحديد المعروض (${filteredProducts.length})',
-                          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         onPressed: () {
                           setDialogState(() {
@@ -2532,7 +2504,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       TextButton.icon(
                         style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
                         icon: const Icon(Icons.deselect_rounded, size: 16),
-                        label: Text(strings.deselectAll, style: GoogleFonts.cairo(fontSize: 12)),
+                        label: Text(strings.deselectAll, style: adminText(context, fontSize: 12)),
                         onPressed: () {
                           setDialogState(() {
                             for (final p in filteredProducts) {
@@ -2546,11 +2518,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
                           color: colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           '${selectedIds.length} صنف محدد',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onPrimaryContainer,
@@ -2570,7 +2543,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           _companyProducts.isEmpty
                               ? 'لم يتم تحميل أي أصناف لكتالوج الشركة الحالي.'
                               : 'لا توجد منتجات مطابقة لكلمة البحث.',
-                          style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+                          style: adminText(context, color: colorScheme.onSurfaceVariant),
                         ),
                       )
                     : ListView.separated(
@@ -2585,10 +2558,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             controlAffinity: ListTileControlAffinity.leading,
                             title: Text(
                               item.productName,
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontSize: 13,
                                 fontWeight: isChecked ? FontWeight.bold : FontWeight.normal,
-                              ),
+                              )),
                             ),
                             subtitle: Wrap(
                               spacing: 6,
@@ -2603,13 +2576,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     ),
                                     child: Text(
                                       '🏷️ ${item.barcode}',
-                                      style: const TextStyle(fontFamily: 'monospace', fontSize: 10.5),
+                                      style: adminStyle(context, const TextStyle(fontFamily: 'monospace', fontSize: 10.5)),
                                     ),
                                   ),
                                 if (item.unitSize.isNotEmpty)
-                                  Text(item.unitSize, style: const TextStyle(fontSize: 11)),
+                                  Text(item.unitSize, style: adminStyle(context, const TextStyle(fontSize: 11))),
                                 if (item.referencePrice != null && item.referencePrice! > 0)
-                                  Text('${item.referencePrice} ج.م', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.tertiary)),
+                                  Text('${item.referencePrice} ج.م', style: adminStyle(context, TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.tertiary))),
                               ],
                             ),
                             onChanged: (val) {
@@ -2647,7 +2620,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   }
 
   Future<void> _showSelectedProductsViewerDialog(PromotionalRuleItem rule) async {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
 
     // Resolve products from company catalog
     List<CompanyProductItem> matchedProducts = [];
@@ -2728,7 +2701,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             }).toList();
 
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               actionsPadding: const EdgeInsets.all(16),
@@ -2738,7 +2711,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(Icons.format_list_bulleted_rounded, color: colorScheme.primary, size: 22),
                   ),
@@ -2749,11 +2722,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       children: [
                         Text(
                           'الأصناف والباركودات المربوطة بالشرط',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
+                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 15),
                         ),
                         Text(
                           rule.ruleTitle,
-                          style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                          style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -2764,12 +2737,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: colorScheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: colorScheme.tertiaryFixedDim),
                     ),
                     child: Text(
                       '${displayItems.length} صنف',
-                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
+                      style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
                     ),
                   ),
                 ],
@@ -2781,10 +2754,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     TextFormField(
-                      style: GoogleFonts.cairo(fontSize: 13.5),
+                      style: adminText(context, fontSize: 13.5),
                       decoration: InputDecoration(
                         hintText: 'بحث سريع في أصناف هذا الشرط أو الباركود...',
-                        hintStyle: GoogleFonts.cairo(fontSize: 12.5),
+                        hintStyle: adminText(context, fontSize: 12.5),
                         prefixIcon: const Icon(Icons.search_rounded, size: 18),
                         suffixIcon: localSearch.isNotEmpty
                             ? IconButton(
@@ -2793,13 +2766,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               )
                             : null,
                         isDense: true,
-                        filled: true,
-                        fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
                       ),
                       onChanged: (val) => setDialogState(() => localSearch = val),
                     ),
@@ -2813,7 +2780,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             Padding(
                               padding: const EdgeInsetsDirectional.only(end: 6),
                               child: ChoiceChip(
-                                label: Text('الكل (${displayItems.length})', style: GoogleFonts.cairo(fontSize: 11.5)),
+                                label: Text('الكل (${displayItems.length})', style: adminText(context, fontSize: 11.5)),
                                 selected: localBrand.isEmpty,
                                 onSelected: (_) => setDialogState(() => localBrand = ''),
                               ),
@@ -2822,7 +2789,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               return Padding(
                                 padding: const EdgeInsetsDirectional.only(end: 6),
                                 child: ChoiceChip(
-                                  label: Text('${e.key} (${e.value})', style: GoogleFonts.cairo(fontSize: 11.5)),
+                                  label: Text('${e.key} (${e.value})', style: adminText(context, fontSize: 11.5)),
                                   selected: localBrand == e.key,
                                   onSelected: (_) => setDialogState(() => localBrand = e.key),
                                 ),
@@ -2839,7 +2806,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           ? Center(
                               child: Text(
                                 'لا توجد أصناف مطابقة للبحث.',
-                                style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+                                style: adminText(context, color: colorScheme.onSurfaceVariant),
                               ),
                             )
                           : ListView.separated(
@@ -2855,16 +2822,16 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     backgroundColor: colorScheme.primaryContainer,
                                     child: Text(
                                       '${idx + 1}',
-                                      style: TextStyle(
+                                      style: adminStyle(context, TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
                                         color: colorScheme.onPrimaryContainer,
-                                      ),
+                                      )),
                                     ),
                                   ),
                                   title: Text(
                                     item['name'] ?? '',
-                                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600),
+                                    style: adminText(context, fontSize: 13, fontWeight: FontWeight.w600),
                                   ),
                                   subtitle: Wrap(
                                     spacing: 8,
@@ -2879,7 +2846,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                           ),
                                           child: Text(
                                             '🏷️ ${item['barcode']}',
-                                            style: GoogleFonts.robotoMono(
+                                            style: adminText(
+ context,
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
                                             ),
@@ -2888,12 +2856,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                       if ((item['unit'] ?? '').isNotEmpty)
                                         Text(
                                           item['unit']!,
-                                          style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                                          style: adminText(context, fontSize: 11, color: colorScheme.onSurfaceVariant),
                                         ),
                                       if ((item['price'] ?? '').isNotEmpty)
                                         Text(
                                           item['price']!,
-                                          style: GoogleFonts.cairo(
+                                          style: adminText(
+                                            context,
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
                                             color: colorScheme.onTertiaryFixedVariant,
@@ -2911,10 +2880,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               actions: [
                 FilledButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(),
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: Text('إغلاق', style: GoogleFonts.cairo()),
+                  child: Text('إغلاق', style: adminText(context)),
                 ),
               ],
             );
@@ -3125,7 +3091,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   const SizedBox(width: 8),
                   Text(
                     isEditing ? strings.editRuleTitle : strings.addCustomRuleBtn,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+                    style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                 ],
               ),
@@ -3139,7 +3105,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       // Condition Type Selector
                       Text(
                         strings.conditionTypeLabel,
-                        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 6),
                       SegmentedButton<String>(
@@ -3150,17 +3116,17 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         segments: [
                           ButtonSegment(
                             value: 'by_quantity',
-                            label: Text(strings.byQuantityCondition, style: const TextStyle(fontSize: 11)),
+                            label: Text(strings.byQuantityCondition, style: adminStyle(context, const TextStyle(fontSize: 11))),
                             icon: const Icon(Icons.pin_rounded, size: 15),
                           ),
                           ButtonSegment(
                             value: 'by_spend',
-                            label: Text(strings.bySpendCondition, style: const TextStyle(fontSize: 11)),
+                            label: Text(strings.bySpendCondition, style: adminStyle(context, const TextStyle(fontSize: 11))),
                             icon: const Icon(Icons.attach_money_rounded, size: 15),
                           ),
                           ButtonSegment(
                             value: 'combo_spend',
-                            label: Text(strings.comboSpendCondition, style: const TextStyle(fontSize: 11)),
+                            label: Text(strings.comboSpendCondition, style: adminStyle(context, const TextStyle(fontSize: 11))),
                             icon: const Icon(Icons.join_inner_rounded, size: 15),
                           ),
                         ],
@@ -3188,7 +3154,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           hintText: conditionType == 'combo_spend'
                               ? 'مثال: حزمة سيجنال + كلوس اب بقيمة 100 ج.م -> كارت مشتريات 25 ج.م'
                               : 'مثال: عرض اسبراي ريكسونا أو أكس (قطعتين)',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           isDense: true,
                         ),
                       ),
@@ -3202,7 +3167,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             color: selectedProductIds.isNotEmpty
                                 ? colorScheme.tertiaryContainer
                                 : colorScheme.surface,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: selectedProductIds.isNotEmpty
                                   ? colorScheme.tertiaryFixedDim
@@ -3225,7 +3190,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                       selectedProductIds.isNotEmpty
                                           ? 'تم ربط ${selectedProductIds.length} صنف و ${selectedBarcodes.length} باركود من الكتالوج'
                                           : 'ربط الأصناف والباركودات من كتالوج الشركة مباشرة',
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                         color: selectedProductIds.isNotEmpty ? colorScheme.onTertiaryContainer : colorScheme.onSurfaceVariant,
@@ -3240,7 +3206,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     icon: const Icon(Icons.playlist_add_check_rounded, size: 16),
                                     label: Text(
                                       selectedProductIds.isNotEmpty ? 'تعديل الأصناف' : strings.selectFromCatalogBtn,
-                                      style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                                      style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                                     ),
                                     onPressed: () {
                                       _showCatalogProductPickerDialog(
@@ -3280,13 +3246,14 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
-                                        color: Colors.white,
+                                        color: colorScheme.surface,
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(color: colorScheme.tertiaryFixedDim),
                                       ),
                                       child: Text(
                                         'إجمالي: ${selectedProductNames.length} صنف و ${selectedBarcodes.length} باركود',
-                                        style: GoogleFonts.cairo(
+                                        style: adminText(
+                                          context,
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold,
                                           color: colorScheme.onTertiaryContainer,
@@ -3311,7 +3278,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         decoration: InputDecoration(
                           labelText: strings.triggerProductLabel,
                           hintText: 'مثال: معجون أسنان سيجنال، كلوس اب، اسبراي أكس',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           isDense: true,
                         ),
                       ),
@@ -3348,7 +3314,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     controller: fallbackBrandWordsController,
                                     decoration: InputDecoration(
                                       labelText: strings.productScopeBrandWordsLabel,
-                                      border: const OutlineInputBorder(),
                                       isDense: true,
                                     ),
                                   ),
@@ -3391,7 +3356,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     controller: scopeBrandWordsController,
                                     decoration: InputDecoration(
                                       labelText: strings.productScopeBrandWordsLabel,
-                                      border: const OutlineInputBorder(),
                                       isDense: true,
                                     ),
                                   ),
@@ -3408,7 +3372,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
                             color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: colorScheme.primaryFixedDim),
                           ),
                           child: Column(
@@ -3416,7 +3380,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             children: [
                               Text(
                                 strings.requiredBrandsLabel,
-                                style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer),
+                                style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer),
                               ),
                               const SizedBox(height: 6),
                               Wrap(
@@ -3424,7 +3388,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 children: ['سيجنال', 'كلوس اب', 'تريزيمي', 'ريكسونا', 'أكس', 'كلير'].map((b) {
                                   final isSelected = requiredBrands.contains(b);
                                   return FilterChip(
-                                    label: Text(b, style: TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+                                    label: Text(b, style: adminStyle(context, TextStyle(fontSize: 11, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal))),
                                     selected: isSelected,
                                     onSelected: (val) {
                                       setDialogState(() {
@@ -3453,7 +3417,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 keyboardType: TextInputType.number,
                                 decoration: InputDecoration(
                                   labelText: strings.minQuantityLabel,
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                   isDense: true,
                                 ),
                               ),
@@ -3462,9 +3425,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             Expanded(
                               child: DropdownButtonFormField<String>(
                                 initialValue: rewardType,
+                                isExpanded: true,
                                 decoration: InputDecoration(
                                   labelText: strings.rewardTypeLabel,
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                   isDense: true,
                                 ),
                                 items: [
@@ -3504,7 +3467,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   const SizedBox(width: 6),
                                   Text(
                                     'نطاق القيمة المالية وسماحية الخصم:',
-                                    style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryFixedVariant),
+                                    style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryFixedVariant),
                                   ),
                                 ],
                               ),
@@ -3519,10 +3482,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         labelText: 'الحد الأدنى (من ج.م)',
                                         hintText: '95',
                                         prefixIcon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                         isDense: true,
-                                        fillColor: Colors.white,
-                                        filled: true,
                                       ),
                                     ),
                                   ),
@@ -3535,10 +3495,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         labelText: 'الحد الأقصى (إلى ج.م)',
                                         hintText: '139 (أو اتركه فارغاً)',
                                         prefixIcon: const Icon(Icons.arrow_back_rounded, size: 16),
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                         isDense: true,
-                                        fillColor: Colors.white,
-                                        filled: true,
                                       ),
                                     ),
                                   ),
@@ -3550,12 +3507,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   Expanded(
                                     child: DropdownButtonFormField<String>(
                                       initialValue: rewardType,
+                                      isExpanded: true,
                                       decoration: InputDecoration(
                                         labelText: strings.rewardTypeLabel,
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                         isDense: true,
-                                        fillColor: Colors.white,
-                                        filled: true,
                                       ),
                                       items: [
                                         DropdownMenuItem(value: 'voucher', child: Text(strings.voucherRewardLabel)),
@@ -3583,10 +3538,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         labelText: 'سماحية الخصم (ج.م)',
                                         hintText: '5',
                                         prefixIcon: const Icon(Icons.price_check_rounded, size: 16),
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                         isDense: true,
-                                        fillColor: Colors.white,
-                                        filled: true,
                                       ),
                                     ),
                                   ),
@@ -3595,7 +3547,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               const SizedBox(height: 8),
                               Text(
                                 '💡 تتيح السماحية قبول الفواتير حتى لو انخفض الصافي بعد الخصومات (مثال: 95 ج.م بدلاً من 100 ج.م)',
-                                style: GoogleFonts.cairo(fontSize: 10.5, color: colorScheme.onSecondaryFixedVariant),
+                                style: adminText(context, fontSize: 10.5, color: colorScheme.onSecondaryFixedVariant),
                               ),
                             ],
                           ),
@@ -3608,7 +3560,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         decoration: InputDecoration(
                           labelText: 'نص الجائزة / المكافأة',
                           hintText: 'مثال: قسيمة مشتريات بقيمة 75 ج.م أو كلير 90 مل هدية',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           isDense: true,
                         ),
                       ),
@@ -3624,7 +3575,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 decoration: InputDecoration(
                                   labelText: 'المبلغ الإجمالي لكارت المشتريات (ج.م)',
                                   hintText: '75',
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                   isDense: true,
                                 ),
                                 onChanged: (val) {
@@ -3644,12 +3594,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             FilledButton.tonalIcon(
                               style: FilledButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
                               icon: const Icon(Icons.auto_awesome_rounded, size: 16),
                               label: Text(
                                 'تفكيك تلقائي',
-                                style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold),
                               ),
                               onPressed: () {
                                 final numVal = double.tryParse(rewardAmtController.text.trim()) ?? 0.0;
@@ -3674,7 +3623,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
                               color: fColorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: fColorScheme.outlineVariant.withValues(alpha: 0.5)),
                             ),
                             child: Row(
@@ -3684,19 +3633,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 Expanded(
                                   child: DropdownButtonFormField<String?>(
                                     initialValue: selectedRuleGameType,
+                                    isExpanded: true,
                                     decoration: InputDecoration(
                                       labelText: 'طريقة تسليم الجائزة (نوع اللعبة للشريحة)',
-                                      labelStyle: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                                      labelStyle: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                                       border: InputBorder.none,
                                       isDense: true,
                                     ),
-                                    style: GoogleFonts.cairo(fontSize: 12.5, color: fColorScheme.onSurface),
+                                    style: adminText(context, fontSize: 12.5, color: fColorScheme.onSurface),
                                 items: [
                                   DropdownMenuItem<String?>(
                                     value: null,
                                     child: Text(
                                       '⚙️ الافتراضي (حسب لعبة الحملة العامة: ${_selectedGameType == 'scratch' ? 'خربش واكسب' : (_selectedGameType == 'wheel' ? 'عجلة الحظ' : (_selectedGameType == 'directGift' ? 'هدية فورية' : 'اختر هديتك'))})',
-                                      style: GoogleFonts.cairo(fontWeight: FontWeight.normal),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: adminText(context, fontWeight: FontWeight.normal),
                                     ),
                                   ),
                                   DropdownMenuItem<String?>(
@@ -3707,7 +3659,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         const SizedBox(width: 6),
                                         Text(
                                           '🎁 هدية فورية مباشرة',
-                                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: colorScheme.onTertiaryFixedVariant),
+                                              style: adminText(context, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryFixedVariant),
                                         ),
                                       ],
                                     ),
@@ -3720,7 +3672,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         const SizedBox(width: 6),
                                         Text(
                                           '🎟️ كارت خربش واكسب',
-                                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: colorScheme.onPrimaryFixedVariant),
+                                              style: adminText(context, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryFixedVariant),
                                         ),
                                       ],
                                     ),
@@ -3733,7 +3685,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         const SizedBox(width: 6),
                                         Text(
                                           '🎡 عجلة الحظ',
-                                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: colorScheme.onPrimaryFixedVariant),
+                                              style: adminText(context, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryFixedVariant),
                                         ),
                                       ],
                                     ),
@@ -3746,7 +3698,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         const SizedBox(width: 6),
                                         Text(
                                           '📦 اختر هديتك',
-                                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: colorScheme.onSecondaryFixedVariant),
+                                              style: adminText(context, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryFixedVariant),
                                         ),
                                       ],
                                     ),
@@ -3773,7 +3725,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             color: isVoucherMatch
                                 ? colorScheme.tertiaryContainer.withValues(alpha: 0.5)
                                 : colorScheme.secondaryContainer.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isVoucherMatch
                                   ? colorScheme.tertiaryFixedDim
@@ -3794,7 +3746,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   Expanded(
                                     child: Text(
                                       'الهدية / الكروت المربوطة من مخزون الشركة:',
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                         color: isVoucherMatch ? colorScheme.onTertiaryContainer : colorScheme.onSecondaryContainer,
@@ -3816,7 +3769,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     margin: const EdgeInsets.only(bottom: 6),
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                                     decoration: BoxDecoration(
-                                      color: Colors.white,
+                                      color: colorScheme.surface,
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(color: colorScheme.outlineVariant),
                                     ),
@@ -3834,14 +3787,14 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                             children: [
                                               Text(
                                                 CampaignWording.giftLabel(alloc.giftName),
-                                                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                                                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                                                 overflow: TextOverflow.ellipsis,
                                               ),
                                               Text(
                                                 isVoucher
                                                     ? 'فئة: ${alloc.unitValue.toInt()} ج.م × ${alloc.quantity} = ${(alloc.unitValue * alloc.quantity).toInt()} ج.م'
                                                     : 'هدية عينية × ${alloc.quantity}',
-                                                style: GoogleFonts.cairo(fontSize: 10.5, color: colorScheme.onSurfaceVariant),
+                                                style: adminText(context, fontSize: 10.5, color: colorScheme.onSurfaceVariant),
                                               ),
                                             ],
                                           ),
@@ -3865,7 +3818,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                           padding: const EdgeInsets.symmetric(horizontal: 6),
                                           child: Text(
                                             '${alloc.quantity}',
-                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                            style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                           ),
                                         ),
                                         IconButton(
@@ -3906,7 +3859,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     color: isVoucherMatch
                                         ? colorScheme.tertiaryContainer.withValues(alpha: 0.6)
                                         : colorScheme.secondaryContainer.withValues(alpha: 0.8),
-                                    borderRadius: BorderRadius.circular(6),
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -3917,18 +3870,19 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         color: isVoucherMatch ? colorScheme.onTertiaryFixedVariant : colorScheme.onSecondaryContainer,
                                       ),
                                       const SizedBox(width: 4),
-                                      Text(
-                                        isVoucherMatch
-                                            ? ((dialogLinkedGifts.any((g) => g.isVoucher) || rewardType == 'voucher')
-                                                ? 'إجمالي قيمة الكروت المربوطة: ${currentAllocatedTotal.toInt()} ج.م (مطابقة تامة ومكتملة ✓)'
-                                                : 'تم ربط ${dialogLinkedGifts.length} هدايا عينية من المخزون (مطابقة تامة ومكتملة ✓)')
-                                            : 'إجمالي الكروت: ${currentAllocatedTotal.toInt()} ج.م (المطلوب: ${targetVoucherAmt.toInt()} ج.م - فرق ${(targetVoucherAmt - currentAllocatedTotal).toInt()} ج.م ⚠️)',
-                                        style: GoogleFonts.cairo(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: isVoucherMatch ? colorScheme.onTertiaryContainer : colorScheme.onSecondaryContainer,
-                                        ),
-                                      ),
+                                      Flexible(child: Text(
+                                          isVoucherMatch
+                                              ? ((dialogLinkedGifts.any((g) => g.isVoucher) || rewardType == 'voucher')
+                                                    ? 'إجمالي قيمة الكروت المربوطة: ${currentAllocatedTotal.toInt()} ج.م (مطابقة تامة ومكتملة ✓)'
+                                                    : 'تم ربط ${dialogLinkedGifts.length} هدايا عينية من المخزون (مطابقة تامة ومكتملة ✓)')
+                                              : 'إجمالي الكروت: ${currentAllocatedTotal.toInt()} ج.م (المطلوب: ${targetVoucherAmt.toInt()} ج.م - فرق ${(targetVoucherAmt - currentAllocatedTotal).toInt()} ج.م ⚠️)',
+                                          style: adminText(
+                                            context,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: isVoucherMatch ? colorScheme.onTertiaryContainer : colorScheme.onSecondaryContainer,
+                                          ),
+                                      )),
                                     ],
                                   ),
                                 ),
@@ -3940,8 +3894,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 isExpanded: true,
                                 decoration: InputDecoration(
                                   hintText: '+ إضافة هدية / كارت للمكافأة',
-                                  hintStyle: GoogleFonts.cairo(fontSize: 12),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                  hintStyle: adminText(context, fontSize: 12),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                   isDense: true,
                                 ),
@@ -3952,7 +3905,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     child: Text(
                                       '${CampaignWording.giftLabel(g.giftName)} - $typeDesc',
                                       overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.cairo(fontSize: 12),
+                                      style: adminText(context, fontSize: 12),
                                     ),
                                   );
                                 }).toList(),
@@ -4002,7 +3955,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 Expanded(
                                   child: Text(
                                     'خيارات المكافأة (العميل يختار واحدة)',
-                                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                    style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                                   ),
                                 ),
                               ],
@@ -4012,7 +3965,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               dialogRewardOptions.length > 1
                                   ? 'العميل هيختار خيار واحد من ${dialogRewardOptions.length} وقت التسليم، وهيتخصم من المخزون الخيار اللي اختاره بس.'
                                   : 'اختياري: ضيف خيارين أو أكتر (مثلاً قسيمة 50 جنيه أو إزازة). لو أقل من خيارين، القاعدة بتشتغل بالمكافأة العادية.',
-                              style: GoogleFonts.cairo(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+                              style: adminText(context, fontSize: 11.5, color: colorScheme.onSurfaceVariant),
                             ),
                             const SizedBox(height: 8),
                             ...dialogRewardOptions.asMap().entries.map((entry) {
@@ -4030,14 +3983,14 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   ),
                                   label: Text(
                                     '${entry.key + 1}. ${opt.displayLabel}',
-                                    style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600),
+                                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.w600),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   onDeleted: () => setDialogState(() => dialogRewardOptions.removeAt(entry.key)),
                                       ),
                                     ),
                                     const SizedBox(width: 4),
-                                    Text('الكمية', style: GoogleFonts.cairo(fontSize: 11)),
+                                    Text('الكمية', style: adminText(context, fontSize: 11)),
                                     IconButton(
                                       key: ValueKey('rule_reward_option_qty_minus_${entry.key}'),
                                       visualDensity: VisualDensity.compact,
@@ -4050,7 +4003,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     ),
                                     Text('${opt.unitsPerChoice}',
                                         key: ValueKey('rule_reward_option_qty_${entry.key}'),
-                                        style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w700)),
+                                        style: adminText(context, fontSize: 13, fontWeight: FontWeight.w700)),
                                     IconButton(
                                       key: ValueKey('rule_reward_option_qty_plus_${entry.key}'),
                                       visualDensity: VisualDensity.compact,
@@ -4074,9 +4027,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                     decoration: InputDecoration(
                                       labelText: 'قيمة القسيمة (ج.م)',
-                                      labelStyle: GoogleFonts.cairo(fontSize: 12),
+                                      labelStyle: adminText(context, fontSize: 12),
                                       isDense: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                                     ),
                                   ),
                                 ),
@@ -4086,9 +4038,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     controller: optionLabelCtrl,
                                     decoration: InputDecoration(
                                       labelText: 'اسم الخيار (اختياري)',
-                                      labelStyle: GoogleFonts.cairo(fontSize: 12),
+                                      labelStyle: adminText(context, fontSize: 12),
                                       isDense: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                                     ),
                                   ),
                                 ),
@@ -4129,8 +4080,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 isExpanded: true,
                                 decoration: InputDecoration(
                                   hintText: '+ إضافة هدية من المخزون كخيار',
-                                  hintStyle: GoogleFonts.cairo(fontSize: 12),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                  hintStyle: adminText(context, fontSize: 12),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                   isDense: true,
                                 ),
@@ -4139,7 +4089,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   return DropdownMenuItem(
                                     value: g,
                                     child: Text('${CampaignWording.giftLabel(g.giftName)} - $typeDesc',
-                                        overflow: TextOverflow.ellipsis, style: GoogleFonts.cairo(fontSize: 12)),
+                                        overflow: TextOverflow.ellipsis, style: adminText(context, fontSize: 12)),
                                   );
                                 }).toList(),
                                 onChanged: (gift) {
@@ -4172,7 +4122,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogCtx),
-                  child: Text(strings.cancel, style: GoogleFonts.cairo()),
+                  child: Text(strings.cancel, style: adminText(context)),
                 ),
                 FilledButton(
                   onPressed: () {
@@ -4539,7 +4489,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (_contentBlocksSave() || _wheelLogosBlockSave(quiet: quiet)) return;
     if (_eventNameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('اكتب اسم الحملة الأول عشان تحفظ المسودة.', style: GoogleFonts.cairo())),
+        SnackBar(content: Text('اكتب اسم الحملة الأول عشان تحفظ المسودة.', style: adminText(context))),
       );
       return;
     }
@@ -4563,7 +4513,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           content: Text(
             'تم حفظ المسودة. مش هتظهر غير للإدارة لحد ما تفعّل الحملة.'
             '${_pickedLogoBytes != null ? ' الشعار الجديد هيترفع وقت النشر.' : ''}',
-            style: GoogleFonts.cairo(),
+            style: adminText(context),
           ),
         ),
       );
@@ -4612,7 +4562,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (datesError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(datesError, style: GoogleFonts.cairo()),
+          content: Text(datesError, style: adminText(context)),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -4627,7 +4577,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         SnackBar(
           content: Text(
             'حُذفت كل هدايا قواعد الحملة من الكتالوج، فلم تعد للحملة أي قاعدة. اربط هدية بقاعدة أو أوقف الحملة أولاً، ثم احفظ.',
-            style: GoogleFonts.cairo(),
+            style: adminText(context),
           ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
@@ -4686,7 +4636,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (generalProblem != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(generalProblem, style: GoogleFonts.cairo()),
+          content: Text(generalProblem, style: adminText(context)),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -4839,7 +4789,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(CampaignSaveTexts.unconfirmedTitle, style: GoogleFonts.cairo()),
+              content: Text(CampaignSaveTexts.unconfirmedTitle, style: adminText(context)),
               duration: const Duration(seconds: 6),
             ),
           );
@@ -4883,7 +4833,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (size.level == CampaignSizeLevel.block) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(size.message, style: GoogleFonts.cairo()),
+          content: Text(size.message, style: adminText(context)),
           backgroundColor: Theme.of(context).colorScheme.error,
           duration: const Duration(seconds: 10),
         ),
@@ -4935,8 +4885,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (!synced && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(CampaignSaveTexts.giftsSyncFailed, style: GoogleFonts.cairo()),
-          backgroundColor: Theme.of(context).colorScheme.tertiary,
+          content: Text(CampaignSaveTexts.giftsSyncFailed, style: adminText(context)),
         ),
       );
     }
@@ -4954,7 +4903,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(activated ? CampaignActivateNow.doneText : CampaignActivateNow.failedText,
-                style: GoogleFonts.cairo()),
+                style: adminText(context)),
             backgroundColor: activated ? null : Theme.of(context).colorScheme.error,
             duration: Duration(seconds: activated ? 6 : 10),
           ),
@@ -4978,7 +4927,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   Future<void> _onLateSaveConfirmed(EventModel event, String eventId) async {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(CampaignSaveTexts.lateConfirmed, style: GoogleFonts.cairo())),
+      SnackBar(content: Text(CampaignSaveTexts.lateConfirmed, style: adminText(context))),
     );
     setState(() => _isLoading = true);
     try {
@@ -5014,18 +4963,18 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(CampaignSaveTexts.clearPendingTitle, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-        content: Text(CampaignSaveTexts.clearPendingBody, style: GoogleFonts.cairo()),
+        title: Text(CampaignSaveTexts.clearPendingTitle, style: adminText(context, fontWeight: FontWeight.bold)),
+        content: Text(CampaignSaveTexts.clearPendingBody, style: adminText(context)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(CampaignSaveTexts.clearPendingCancel, style: GoogleFonts.cairo()),
+            child: Text(CampaignSaveTexts.clearPendingCancel, style: adminText(context)),
           ),
           FilledButton(
             key: const ValueKey('tag43-clear-pending-confirm'),
             style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(CampaignSaveTexts.clearPendingConfirm, style: GoogleFonts.cairo()),
+            child: Text(CampaignSaveTexts.clearPendingConfirm, style: adminText(context)),
           ),
         ],
       ),
@@ -5036,9 +4985,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          content: Text(CampaignSaveTexts.clearPendingFailed, style: GoogleFonts.cairo()),
+          content: Text(CampaignSaveTexts.clearPendingFailed, style: adminText(context)),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text('تمام', style: GoogleFonts.cairo())),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text('تمام', style: adminText(context))),
           ],
         ),
       );
@@ -5053,16 +5002,16 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     final leave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(CampaignSaveTexts.leaveTitle, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-        content: Text(CampaignSaveTexts.leaveBody, style: GoogleFonts.cairo()),
+        title: Text(CampaignSaveTexts.leaveTitle, style: adminText(context, fontWeight: FontWeight.bold)),
+        content: Text(CampaignSaveTexts.leaveBody, style: adminText(context)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(CampaignSaveTexts.leaveAnyway, style: GoogleFonts.cairo()),
+            child: Text(CampaignSaveTexts.leaveAnyway, style: adminText(context)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(CampaignSaveTexts.leaveStay, style: GoogleFonts.cairo()),
+            child: Text(CampaignSaveTexts.leaveStay, style: adminText(context)),
           ),
         ],
       ),
@@ -5138,7 +5087,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     final messenger = ScaffoldMessenger.of(ctx);
     messenger.showSnackBar(
       SnackBar(
-        content: Text(CampaignSaveTexts.chainBranchUnconfirmed, style: GoogleFonts.cairo()),
+        content: Text(CampaignSaveTexts.chainBranchUnconfirmed, style: adminText(context)),
         duration: const Duration(seconds: 20),
         action: SnackBarAction(
           label: CampaignSaveTexts.verifyButton,
@@ -5150,10 +5099,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               if (data != null) {
                 await onConfirmed();
               } else {
-                messenger.showSnackBar(SnackBar(content: Text('لسه ما وصلش للسيرفر. جرّب تاني بعد ما النت يرجع.', style: GoogleFonts.cairo())));
+                messenger.showSnackBar(SnackBar(content: Text('لسه ما وصلش للسيرفر. جرّب تاني بعد ما النت يرجع.', style: adminText(context))));
               }
             } catch (_) {
-              messenger.showSnackBar(SnackBar(content: Text(CampaignSaveTexts.verifyFailed, style: GoogleFonts.cairo())));
+              messenger.showSnackBar(SnackBar(content: Text(CampaignSaveTexts.verifyFailed, style: adminText(context))));
             }
           },
         ),
@@ -5169,7 +5118,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
@@ -5184,30 +5133,29 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             Expanded(
               child: Text(
                 strings.deleteCampaignConfirmTitle,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 17),
+                style: adminText(context, fontWeight: FontWeight.bold, fontSize: 17),
               ),
             ),
           ],
         ),
         content: Text(
           strings.deleteCampaignConfirmBody,
-          style: GoogleFonts.cairo(fontSize: 13),
+          style: adminText(context, fontSize: 13),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(strings.cancel, style: GoogleFonts.cairo(fontWeight: FontWeight.w600)),
+            child: Text(strings.cancel, style: adminText(context, fontWeight: FontWeight.w600)),
           ),
           FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: cs.error,
               foregroundColor: cs.onError,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             icon: const Icon(Icons.delete_forever_rounded, size: 18),
-            label: Text(strings.deleteCampaignBtn, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            label: Text(strings.deleteCampaignBtn, style: adminText(context, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -5284,7 +5232,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             ref.isArabic
                 ? 'الحملة اتحفظت، بس يوزر شركة الدعاية الخاص بالحملة ما اتغيّرش: ${AppErrorHandler.getFriendlyMessage(e)}. افتح «بيانات الدخول» وجرّب تاني.'
                 : 'Campaign saved, but its own agency login was not changed: ${AppErrorHandler.getFriendlyMessage(e)}. Open «Login cards» and try again.',
-            style: GoogleFonts.cairo(),
+            style: adminText(context),
           ),
           backgroundColor: Theme.of(context).colorScheme.error,
           duration: const Duration(seconds: 12),
@@ -5299,8 +5247,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     String eventId, {
     required bool wentLive,
   }) async {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final isAr = ref.isArabic;
     final authService = ref.read(partnerPortalAuthServiceProvider);
     final resolvedCreds = await authService.resolveCredentials(
@@ -5338,7 +5285,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
@@ -5353,7 +5300,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             Expanded(
               child: Text(
                 CampaignSaveTexts.savedTitle(wentLive: wentLive, isAr: isAr),
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18),
+                style: adminText(context, fontWeight: FontWeight.bold, fontSize: 18),
               ),
             ),
           ],
@@ -5369,7 +5316,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   isAr
                       ? 'تم توليد الروابط الثلاثة المباشرة للحملة بنجاح (${event.companySlug})، مع بطاقات دخول الواتساب الجاهزة:'
                       : 'All 3 campaign links generated (${event.companySlug}) with 1-Click WhatsApp login cards:',
-                  style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                  style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 16),
                 // 1. Promoter Link Card (Open / Frictionless)
@@ -5377,7 +5324,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: colorScheme.tertiary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.3)),
                   ),
                   child: Column(
@@ -5390,7 +5337,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           Expanded(
                             child: Text(
                               isAr ? '1. رابط المندوب (مفتوح من غير كلمة مرور):' : '1. Field Promoter Link (Open / No Password):',
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onTertiaryContainer),
+                              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onTertiaryContainer),
                             ),
                           ),
                         ],
@@ -5398,20 +5345,19 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       const SizedBox(height: 6),
                       SelectableText(
                         promoterUrl,
-                        style: GoogleFonts.sourceCodePro(fontSize: 12, color: colorScheme.onTertiaryContainer, fontWeight: FontWeight.w600),
+                        style: adminText(context, fontSize: 12, color: colorScheme.onTertiaryContainer, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 8),
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
                         child: FilledButton.tonalIcon(
                           icon: const Icon(Icons.copy_rounded, size: 16),
-                          label: Text(isAr ? 'نسخ رابط المندوب' : 'Copy Promoter Link', style: GoogleFonts.cairo(fontSize: 12)),
+                          label: Text(isAr ? 'نسخ رابط المندوب' : 'Copy Promoter Link', style: adminText(context, fontSize: 12)),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: promoterUrl));
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               SnackBar(
                                 content: Text(isAr ? 'تم نسخ رابط المندوب بنجاح!' : 'Promoter Link Copied!'),
-                                backgroundColor: colorScheme.onTertiaryFixedVariant,
                                 duration: const Duration(seconds: 2),
                               ),
                             );
@@ -5427,7 +5373,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: colorScheme.secondaryContainer.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.35)),
                   ),
                   child: Column(
@@ -5442,7 +5388,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               isAr
                                   ? '2. رابط شركة الدعاية والعمليات (تعديل المخزون والهدايا):'
                                   : '2. Agency Operations Link (Stock & Gifts Management):',
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSecondaryContainer),
+                              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSecondaryContainer),
                             ),
                           ),
                         ],
@@ -5450,12 +5396,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       const SizedBox(height: 6),
                       SelectableText(
                         agencyOpsUrl,
-                        style: GoogleFonts.sourceCodePro(fontSize: 12, color: colorScheme.onSecondaryContainer, fontWeight: FontWeight.w600),
+                        style: adminText(context, fontSize: 12, color: colorScheme.onSecondaryContainer, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         '${isAr ? 'المستخدم:' : 'User:'} ${resolvedCreds.effectiveAgencyUsername}  |  ${isAr ? 'كلمة المرور: مخفية (انسخ كارت الواتساب)' : 'Pass: hidden'}',
-                        style: GoogleFonts.sourceCodePro(fontSize: 11, color: colorScheme.onSecondaryContainer, fontWeight: FontWeight.bold),
+                        style: adminText(context, fontSize: 11, color: colorScheme.onSecondaryContainer, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
@@ -5465,13 +5411,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         children: [
                           OutlinedButton.icon(
                             icon: const Icon(Icons.link_rounded, size: 16),
-                            label: Text(isAr ? 'نسخ الرابط فقط' : 'Copy URL', style: GoogleFonts.cairo(fontSize: 11)),
+                            label: Text(isAr ? 'نسخ الرابط فقط' : 'Copy URL', style: adminText(context, fontSize: 11)),
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: agencyOpsUrl));
                               ScaffoldMessenger.of(ctx).showSnackBar(
                                 SnackBar(
                                   content: Text(isAr ? 'تم نسخ رابط شركة الدعاية!' : 'Agency Ops URL Copied!'),
-                                  backgroundColor: colorScheme.secondary,
                                   duration: const Duration(seconds: 2),
                                 ),
                               );
@@ -5479,13 +5424,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           ),
                           FilledButton.tonalIcon(
                             icon: const Icon(Icons.chat_rounded, size: 16),
-                            label: Text(isAr ? 'نسخ بطاقة دخول واتساب' : 'Copy WhatsApp Login Card', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
+                            label: Text(isAr ? 'نسخ بطاقة دخول واتساب' : 'Copy WhatsApp Login Card', style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold)),
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: agencyWhatsAppCard));
                               ScaffoldMessenger.of(ctx).showSnackBar(
                                 SnackBar(
                                   content: Text(isAr ? 'تم نسخ بطاقة دخول مشرف الدعاية للواتساب!' : 'Agency WhatsApp Card Copied!'),
-                                  backgroundColor: colorScheme.secondary,
                                   duration: const Duration(seconds: 2),
                                 ),
                               );
@@ -5502,7 +5446,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: colorScheme.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
                   ),
                   child: Column(
@@ -5510,12 +5454,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.storefront_rounded, size: 18, color: colorScheme.onPrimaryFixedVariant),
+                          Icon(Icons.storefront_rounded, size: 18, color: colorScheme.primary),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               isAr ? '3. رابط مدير العلامة التجارية (تقارير ومخزون للقراءة فقط):' : '3. Brand Executive Portal (Analytics & Read-Only Stock):',
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onPrimaryContainer),
+                              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onPrimaryContainer),
                             ),
                           ),
                         ],
@@ -5523,12 +5467,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       const SizedBox(height: 6),
                       SelectableText(
                         managerUrl,
-                        style: GoogleFonts.sourceCodePro(fontSize: 12, color: colorScheme.onPrimaryContainer, fontWeight: FontWeight.w600),
+                        style: adminText(context, fontSize: 12, color: colorScheme.onPrimaryContainer, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         '${isAr ? 'المستخدم:' : 'User:'} ${resolvedCreds.brandManagerUsername}  |  ${isAr ? 'كلمة المرور: مخفية (انسخ كارت الواتساب)' : 'Pass: hidden'}',
-                        style: GoogleFonts.sourceCodePro(fontSize: 11, color: colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold),
+                        style: adminText(context, fontSize: 11, color: colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
@@ -5538,13 +5482,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         children: [
                           OutlinedButton.icon(
                             icon: const Icon(Icons.link_rounded, size: 16),
-                            label: Text(isAr ? 'نسخ الرابط فقط' : 'Copy URL', style: GoogleFonts.cairo(fontSize: 11)),
+                            label: Text(isAr ? 'نسخ الرابط فقط' : 'Copy URL', style: adminText(context, fontSize: 11)),
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: managerUrl));
                               ScaffoldMessenger.of(ctx).showSnackBar(
                                 SnackBar(
                                   content: Text(isAr ? 'تم نسخ رابط مدير العلامة!' : 'Manager Portal URL Copied!'),
-                                  backgroundColor: colorScheme.primary,
                                   duration: const Duration(seconds: 2),
                                 ),
                               );
@@ -5552,13 +5495,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           ),
                           FilledButton.tonalIcon(
                             icon: const Icon(Icons.chat_rounded, size: 16),
-                            label: Text(isAr ? 'نسخ بطاقة دخول واتساب' : 'Copy WhatsApp Login Card', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
+                            label: Text(isAr ? 'نسخ بطاقة دخول واتساب' : 'Copy WhatsApp Login Card', style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold)),
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: brandWhatsAppCard));
                               ScaffoldMessenger.of(ctx).showSnackBar(
                                 SnackBar(
                                   content: Text(isAr ? 'تم نسخ بطاقة دخول مدير العلامة للواتساب!' : 'Brand Executive WhatsApp Card Copied!'),
-                                  backgroundColor: colorScheme.primary,
                                   duration: const Duration(seconds: 2),
                                 ),
                               );
@@ -5577,10 +5519,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           FilledButton(
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(isAr ? 'تم ومتابعة' : 'Done & Continue', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            child: Text(isAr ? 'تم ومتابعة' : 'Done & Continue', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -5595,30 +5536,16 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     IconData? prefixIcon,
     Widget? suffixIcon,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     return InputDecoration(
       labelText: labelText,
-      labelStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant, fontSize: 14),
+      labelStyle: adminText(context, color: colorScheme.onSurfaceVariant, fontSize: 14),
       hintText: hintText,
-      hintStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6), fontSize: 13),
+      hintStyle: adminText(context, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6), fontSize: 13),
       helperText: helperText,
-      helperStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8), fontSize: 11),
+      helperStyle: adminText(context, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8), fontSize: 11),
       prefixIcon: prefixIcon != null ? Icon(prefixIcon, color: colorScheme.primary, size: 20) : null,
       suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
-      ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     );
   }
@@ -5648,8 +5575,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     final isAr = ref.isArabic;
     final strings = AppStrings.of(ref);
     final title = isEditing ? (isAr ? 'تعديل الحملة وإعدادات الذكاء الاصطناعي' : 'Edit Campaign & AI Config') : strings.createCampaignTitle;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
 
     if (widget.isEmbedded) {
       return Column(
@@ -5679,14 +5605,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: colorScheme.primaryContainer.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(Icons.campaign_rounded, color: colorScheme.primary, size: 20),
                 ),
                 const SizedBox(width: 12),
                 Text(
                   title,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
                     color: colorScheme.onSurface,
@@ -5702,7 +5629,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     ),
                     child: Text(
                       isAr ? 'وضع التعديل' : 'Edit Mode',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSecondaryContainer,
@@ -5722,7 +5650,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       appBar: AppBar(
         title: Semantics(
           identifier: E2eIds.campaignEditorTitle,
-          child: Text(title, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+          child: Text(
+            title,
+            // The whole title on a phone, in two lines if it needs them.
+            style: MediaQuery.sizeOf(context).width < 700
+                ? Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)
+                : adminText(context, fontWeight: FontWeight.bold),
+            maxLines: 2,
+            textAlign: TextAlign.center,
+          ),
         ),
         centerTitle: true,
       ),
@@ -5786,7 +5722,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             key: const ValueKey('campaign-step-back'),
             onPressed: () => _goToWizardStep(_wizardStep - 1),
             icon: const Icon(Icons.arrow_forward_rounded),
-            label: Text('رجوع', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            label: Text('رجوع', style: adminText(context, fontWeight: FontWeight.bold)),
             style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
           ),
         const Spacer(),
@@ -5797,7 +5733,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             icon: const Icon(Icons.arrow_back_rounded),
             label: Text(
               'التالي: ${CampaignWizard.steps[_wizardStep + 1].title}',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
             style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
           ),
@@ -5806,14 +5742,14 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   }
 
   Widget _buildFormBody(bool isEditing) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final activeCountry = ref.watch(activeCountryProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 650;
     final strings = AppStrings.of(ref);
 
-    return Center(
+    return Align(
+      alignment: Alignment.topCenter,
       child: SingleChildScrollView(
         controller: _wizardScroll,
         padding: const EdgeInsets.all(24),
@@ -5831,589 +5767,586 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 _wizardStepBody(
                   0,
                   [
-                    // Section 1: Basic Campaign Info
-                    _buildSectionCard(
-                      context: context,
-                      icon: Icons.info_outline_rounded,
-                      title: 'البيانات الأساسية للحملة',
-                      subtitle: 'حدد اسم الحملة، الشركة المستهدفة، وشروط الإنفاق',
-                      children: [
-                        TextFormField(
-                          controller: _eventNameController,
-                          style: GoogleFonts.cairo(),
+                  // Section 1: Basic Campaign Info
+                  _buildSectionCard(
+                    context: context,
+                    icon: Icons.info_outline_rounded,
+                    title: 'البيانات الأساسية للحملة',
+                    subtitle: 'حدد اسم الحملة، الشركة المستهدفة، وشروط الإنفاق',
+                    children: [
+                      TextFormField(
+                        controller: _eventNameController,
+                        style: adminText(context),
                           decoration: _m3InputDecoration(
                             context: context,
                             labelText: 'اسم الحملة (مثال: عروض الصيف للمراعي)',
                             prefixIcon: Icons.edit_note_rounded,
                           ),
-                          validator: (value) => value == null || value.isEmpty ? 'اسم الحملة مطلوب' : null,
-                          onChanged: (val) {
-                            if (_companySlugController.text.isEmpty && _targetCompanyController.text.isEmpty) {
-                              final auto = SlugUtils.generateEnglishSlug(val);
-                              setState(() => _companySlugController.text = auto);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 16),
+                        validator: (value) => value == null || value.isEmpty ? 'اسم الحملة مطلوب' : null,
+                        onChanged: (val) {
+                          if (_companySlugController.text.isEmpty && _targetCompanyController.text.isEmpty) {
+                            final auto = SlugUtils.generateEnglishSlug(val);
+                            setState(() => _companySlugController.text = auto);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 16),
 
-                        // Company Selection Dropdown from Coded Catalog
-                        StreamBuilder<QuerySnapshot>(
-                          stream: _ensureCompaniesStream(),
-                          builder: (context, snapshot) {
-                            final docs = snapshot.data?.docs ?? [];
-                            final companies = docs.map((d) => CompanyModel.fromFirestore(d)).toList();
+                      // Company Selection Dropdown from Coded Catalog
+                      StreamBuilder<QuerySnapshot>(
+                        stream: _ensureCompaniesStream(),
+                        builder: (context, snapshot) {
+                          final docs = snapshot.data?.docs ?? [];
+                          final companies = docs.map((d) => CompanyModel.fromFirestore(d)).toList();
 
-                            return Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(16),
+                          return Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: colorScheme.primary.withValues(alpha: 0.25),
                                 ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(Icons.business_center_rounded, color: colorScheme.primary, size: 20),
-                                      const SizedBox(width: 8),
-                                      Text(
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(Icons.business_center_rounded, color: colorScheme.primary, size: 20),
+                                    const SizedBox(width: 8),
+                                      Expanded(child: Text(
                                         'اختيار الشركة المكوّدة (من القائمة المنسدلة):',
-                                        style: GoogleFonts.cairo(
+                                        style: adminText(
+                                          context,
                                           fontWeight: FontWeight.bold,
                                           fontSize: 14,
                                           color: colorScheme.primary,
-                                        ),
                                       ),
-                                      const Spacer(),
-                                      if (companies.isNotEmpty)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      )),
+                                    const SizedBox(width: 8),
+                                    if (companies.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                           decoration: BoxDecoration(
                                             color: colorScheme.primaryContainer,
                                             borderRadius: BorderRadius.circular(8),
                                           ),
-                                          child: Text(
-                                            '${companies.length} شركة مكوّدة',
-                                            style: GoogleFonts.cairo(
+                                        child: Text(
+                                          '${companies.length} شركة مكوّدة',
+                                            style: adminText(
+                                              context,
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
                                               color: colorScheme.onPrimaryContainer,
                                             ),
-                                          ),
                                         ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  if (companies.isNotEmpty)
-                                    DropdownButtonFormField<String>(
-                                      isExpanded: true,
-                                      itemHeight: kMinInteractiveDimension,
-                                      menuMaxHeight: 300,
-                                      key: ValueKey('create_event_dropdown_${_companySlugController.text}_${companies.length}'),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                if (companies.isNotEmpty)
+                                  DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    itemHeight: kMinInteractiveDimension,
+                                    menuMaxHeight: 300,
+                                    key: ValueKey('create_event_dropdown_${_companySlugController.text}_${companies.length}'),
                                       initialValue: companies.any((c) => c.slug == _companySlugController.text)
                                           ? _companySlugController.text
                                           : null,
-                                      style: GoogleFonts.cairo(color: colorScheme.onSurface),
+                                    style: adminText(context, color: colorScheme.onSurface),
                                       decoration: _m3InputDecoration(
                                         context: context,
                                         labelText: 'اختر الشركة من القائمة المنسدلة',
                                         prefixIcon: Icons.domain_rounded,
                                       ),
-                                      items: companies.map((comp) {
-                                        return DropdownMenuItem<String>(
-                                          value: comp.slug,
-                                          child: Text(
-                                            '${comp.name} (${comp.slug})',
-                                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        );
-                                      }).toList(),
-                                      onChanged: (selectedSlug) {
-                                        if (selectedSlug != null) {
-                                          final comp = companies.firstWhere((c) => c.slug == selectedSlug);
-                                          setState(() {
-                                            _targetCompanyController.text = comp.name;
-                                            _companySlugController.text = comp.slug;
-                                            if (_pickedLogoBytes == null && comp.logoUrl.isNotEmpty) {
-                                              _companyLogoUrl = comp.logoUrl;
-                                            }
-                                          });
-                                          if (_promptNeedsCompanyRefresh()) {
-                                            _syncPromptFromRules(showSnackbar: false);
+                                    items: companies.map((comp) {
+                                      return DropdownMenuItem<String>(
+                                        value: comp.slug,
+                                        child: Text(
+                                          '${comp.name} (${comp.slug})',
+                                          style: adminText(context, fontWeight: FontWeight.bold),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      );
+                                    }).toList(),
+                                    onChanged: (selectedSlug) {
+                                      if (selectedSlug != null) {
+                                        final comp = companies.firstWhere((c) => c.slug == selectedSlug);
+                                        setState(() {
+                                          _targetCompanyController.text = comp.name;
+                                          _companySlugController.text = comp.slug;
+                                          if (_pickedLogoBytes == null && comp.logoUrl.isNotEmpty) {
+                                            _companyLogoUrl = comp.logoUrl;
                                           }
-                                          _loadCompanyProducts(comp.slug);
-                                          _loadCompanyGifts(comp.slug);
-                                          _loadCompanyLogo(comp.slug);
+                                        });
+                                        if (_promptNeedsCompanyRefresh()) {
+                                          _syncPromptFromRules(showSnackbar: false);
                                         }
-                                      },
-                                    )
-                                  // 2.0.172: while the companies stream is still loading
-                                  // (typical on the edit page) show progress, not the
-                                  // misleading "no companies" empty state.
-                                  else if (!snapshot.hasData && !snapshot.hasError)
-                                    const LinearProgressIndicator()
-                                  else if (snapshot.hasError)
+                                        _loadCompanyProducts(comp.slug);
+                                        _loadCompanyGifts(comp.slug);
+                                        _loadCompanyLogo(comp.slug);
+                                      }
+                                    },
+                                  )
+                                // 2.0.172: while the companies stream is still loading
+                                // (typical on the edit page) show progress, not the
+                                // misleading "no companies" empty state.
+                                else if (!snapshot.hasData && !snapshot.hasError)
+                                  const LinearProgressIndicator()
+                                else if (snapshot.hasError)
                                     Text(
                                       'تعذّر تحميل الشركات. أعد فتح الصفحة.',
-                                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.error),
+                                      style: adminText(context, fontSize: 12, color: colorScheme.error),
                                     )
-                                  else
-                                    Text(
-                                      'لا توجد شركات مكوّدة بعد في النظام. يمكنك إدخال اسم الشركة يدوياً أدناه أو الذهاب إلى شاشة "تكويد الشركات".',
-                                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
-                                    ),
-                                  const SizedBox(height: 14),
-                                  Flex(
-                                    direction: isMobile ? Axis.vertical : Axis.horizontal,
-                                    children: [
-                                      Expanded(
-                                        flex: isMobile ? 0 : 1,
-                                        child: TextFormField(
-                                          controller: _targetCompanyController,
-                                          style: GoogleFonts.cairo(),
+                                else
+                                  Text(
+                                    'لا توجد شركات مكوّدة بعد في النظام. يمكنك إدخال اسم الشركة يدوياً أدناه أو الذهاب إلى شاشة "تكويد الشركات".',
+                                    style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
+                                  ),
+                                const SizedBox(height: 14),
+                                Flex(
+                                  direction: isMobile ? Axis.vertical : Axis.horizontal,
+                                  children: [
+                                    Expanded(
+                                      flex: isMobile ? 0 : 1,
+                                      child: TextFormField(
+                                        controller: _targetCompanyController,
+                                        style: adminText(context),
                                           decoration: _m3InputDecoration(
                                             context: context,
                                             labelText: 'اسم الشركة المستهدفة',
                                             prefixIcon: Icons.storefront_rounded,
                                           ),
-                                          validator: (value) => value == null || value.isEmpty ? 'مطلوب' : null,
-                                          onChanged: (val) {
-                                            if (_companySlugController.text.isEmpty) {
-                                              final auto = SlugUtils.generateEnglishSlug(val);
-                                              setState(() => _companySlugController.text = auto);
-                                            }
-                                          },
-                                        ),
+                                        validator: (value) => value == null || value.isEmpty ? 'مطلوب' : null,
+                                        onChanged: (val) {
+                                          if (_companySlugController.text.isEmpty) {
+                                            final auto = SlugUtils.generateEnglishSlug(val);
+                                            setState(() => _companySlugController.text = auto);
+                                          }
+                                        },
                                       ),
-                                      if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
-                                      Expanded(
-                                        flex: isMobile ? 0 : 1,
-                                        child: TextFormField(
-                                          controller: _companySlugController,
-                                          style: GoogleFonts.cairo(),
-                                          decoration: _m3InputDecoration(
-                                            context: context,
-                                            labelText: 'معرّف الرابط (بحروف إنجليزي)',
-                                            hintText: 'مثال: almarai أو summer-promo',
-                                            helperText: 'بيحدد رابط الحملة: /c/${_companySlugController.text.isNotEmpty ? _companySlugController.text : 'slug'}',
-                                            prefixIcon: Icons.link_rounded,
-                                            suffixIcon: IconButton(
-                                              icon: Icon(Icons.auto_awesome_rounded, color: colorScheme.primary, size: 20),
-                                              tooltip: 'توليد المعرف الإنجليزي تلقائياً من الاسم',
-                                              onPressed: () {
+                                    ),
+                                    if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
+                                    Expanded(
+                                      flex: isMobile ? 0 : 1,
+                                      child: TextFormField(
+                                        controller: _companySlugController,
+                                        style: adminText(context),
+                                        decoration: _m3InputDecoration(
+                                          context: context,
+                                          labelText: 'معرّف الرابط (بحروف إنجليزي)',
+                                          hintText: 'مثال: almarai أو summer-promo',
+                                          helperText: 'بيحدد رابط الحملة: /c/${_companySlugController.text.isNotEmpty ? _companySlugController.text : 'slug'}',
+                                          prefixIcon: Icons.link_rounded,
+                                          suffixIcon: IconButton(
+                                            icon: Icon(Icons.auto_awesome_rounded, color: colorScheme.primary, size: 20),
+                                            tooltip: 'توليد المعرف الإنجليزي تلقائياً من الاسم',
+                                            onPressed: () {
                                                 final text = _targetCompanyController.text.isNotEmpty
                                                     ? _targetCompanyController.text
                                                     : _eventNameController.text;
-                                                final auto = SlugUtils.generateEnglishSlug(text);
-                                                setState(() => _companySlugController.text = auto);
-                                                _loadCompanyProducts(auto);
-                                              },
-                                            ),
+                                              final auto = SlugUtils.generateEnglishSlug(text);
+                                              setState(() => _companySlugController.text = auto);
+                                              _loadCompanyProducts(auto);
+                                            },
                                           ),
-                                          onChanged: (val) {
-                                            setState(() {});
-                                            _loadCompanyProducts(val.trim().toLowerCase());
-                                          },
                                         ),
+                                        onChanged: (val) {
+                                          setState(() {});
+                                          _loadCompanyProducts(val.trim().toLowerCase());
+                                        },
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  // Live Firebase URLs Preview
-                                  Builder(
-                                    builder: (context) {
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                // Live Firebase URLs Preview
+                                Builder(
+                                  builder: (context) {
                                       final currentSlug = _companySlugController.text.trim().isNotEmpty
                                           ? _companySlugController.text.trim().toLowerCase()
                                           : 'campaign';
-                                      final promoterUrl = AppUrlBuilder.buildPromoterUrl(currentSlug);
-                                      final managerUrl = AppUrlBuilder.buildManagerPortalUrl(currentSlug);
+                                    final promoterUrl = AppUrlBuilder.buildPromoterUrl(currentSlug);
+                                    final managerUrl = AppUrlBuilder.buildManagerPortalUrl(currentSlug);
 
-                                      return Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.surface,
-                                          borderRadius: BorderRadius.circular(12),
-                                          border: Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Icon(Icons.cloud_done_rounded, size: 16, color: colorScheme.primary),
-                                                const SizedBox(width: 6),
-                                                Text(
-                                                  'معاينة روابط الحملة:',
-                                                  style: GoogleFonts.cairo(
+                                    return Container(
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: colorScheme.surface,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Icon(Icons.cloud_done_rounded, size: 16, color: colorScheme.primary),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'معاينة روابط الحملة:',
+                                                  style: adminText(
+                                                    context,
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 12,
                                                     color: colorScheme.primary,
                                                   ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            children: [
+                                              Icon(Icons.campaign_rounded, size: 15, color: colorScheme.onTertiaryFixedVariant),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  'المندوب: $promoterUrl',
+                                                  style: adminText(context, fontSize: 11, color: colorScheme.onTertiaryContainer),
+                                                  overflow: TextOverflow.ellipsis,
                                                 ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 8),
-                                            Row(
-                                              children: [
-                                                Icon(Icons.campaign_rounded, size: 15, color: colorScheme.onTertiaryFixedVariant),
-                                                const SizedBox(width: 6),
-                                                Expanded(
-                                                  child: Text(
-                                                    'المندوب: $promoterUrl',
-                                                    style: GoogleFonts.sourceCodePro(fontSize: 11, color: colorScheme.onTertiaryContainer),
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                                InkWell(
-                                                  onTap: () {
-                                                    Clipboard.setData(ClipboardData(text: promoterUrl));
+                                              ),
+                                              InkWell(
+                                                onTap: () {
+                                                  Clipboard.setData(ClipboardData(text: promoterUrl));
                                                     ScaffoldMessenger.of(context).showSnackBar(
                                                       SnackBar(
                                                         content: Text('تم نسخ رابط المندوب: $promoterUrl'),
-                                                        backgroundColor: colorScheme.onTertiaryFixedVariant,
                                                         behavior: SnackBarBehavior.floating,
                                                       ),
                                                     );
-                                                  },
-                                                  child: Padding(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                                    child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.onTertiaryFixedVariant),
-                                                  ),
+                                                },
+                                                child: Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                                  child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.onTertiaryFixedVariant),
                                                 ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Row(
-                                              children: [
-                                                Icon(Icons.storefront_rounded, size: 15, color: colorScheme.primary),
-                                                const SizedBox(width: 6),
-                                                Expanded(
-                                                  child: Text(
-                                                    'لوحة المدير: $managerUrl',
-                                                    style: GoogleFonts.sourceCodePro(fontSize: 11, color: colorScheme.onPrimaryContainer),
-                                                    overflow: TextOverflow.ellipsis,
-                                                  ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Row(
+                                            children: [
+                                              Icon(Icons.storefront_rounded, size: 15, color: colorScheme.primary),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  'لوحة المدير: $managerUrl',
+                                                  style: adminText(context, fontSize: 11, color: colorScheme.onPrimaryContainer),
+                                                  overflow: TextOverflow.ellipsis,
                                                 ),
-                                                InkWell(
-                                                  onTap: () {
-                                                    Clipboard.setData(ClipboardData(text: managerUrl));
+                                              ),
+                                              InkWell(
+                                                onTap: () {
+                                                  Clipboard.setData(ClipboardData(text: managerUrl));
                                                     ScaffoldMessenger.of(context).showSnackBar(
                                                       SnackBar(
                                                         content: Text('تم نسخ رابط لوحة المدير: $managerUrl'),
-                                                        backgroundColor: colorScheme.primary,
                                                         behavior: SnackBarBehavior.floating,
                                                       ),
                                                     );
-                                                  },
-                                                  child: Padding(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                                    child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.primary),
-                                                  ),
+                                                },
+                                                child: Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                                  child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.primary),
                                                 ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        Flex(
-                          direction: isMobile ? Axis.vertical : Axis.horizontal,
-                          children: [
-                            Expanded(
-                              flex: isMobile ? 0 : 1,
-                              child: TextFormField(
-                                controller: _minimumSpendController,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                inputFormatters: [const ArabicToEnglishDigitsFormatter.decimal()],
-                                style: GoogleFonts.cairo(),
-                                decoration: _m3InputDecoration(
-                                  context: context,
-                                  labelText: 'الحد الأدنى للشراء (${activeCountry.currencySymbol}) (اختياري)',
-                                  hintText: 'اتركه فارغاً إذا كان العرض بدون حد أدنى للمشتريات',
-                                  helperText: 'اختياري - في حال تركه فارغاً يعتمد الذكاء الاصطناعي على تعليمات قراءة الفواتير والأصناف فقط',
-                                  prefixIcon: Icons.payments_outlined,
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
                                 ),
-                                validator: (value) {
-                                  if (value != null && value.trim().isNotEmpty) {
-                                    if (value.trim().toDoubleOrNull() == null) return 'رقم غير صحيح';
-                                  }
-                                  return null;
-                                },
-                              ),
+                              ],
                             ),
-                            if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
-                            Expanded(
-                              flex: isMobile ? 0 : 1,
-                              child: TextFormField(
-                                controller: _requiredProductsController,
-                                style: GoogleFonts.cairo(),
-                                decoration: _m3InputDecoration(
-                                  context: context,
-                                  labelText: 'تخصيص منتجات معينة (اختياري)',
-                                  hintText: 'اتركه فارغاً لتضمين كافة منتجات الشركة تلقائياً',
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      Flex(
+                        direction: isMobile ? Axis.vertical : Axis.horizontal,
+                        children: [
+                          Expanded(
+                            flex: isMobile ? 0 : 1,
+                            child: TextFormField(
+                              controller: _minimumSpendController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [const ArabicToEnglishDigitsFormatter.decimal()],
+                              style: adminText(context),
+                              decoration: _m3InputDecoration(
+                                context: context,
+                                labelText: 'الحد الأدنى للشراء (${activeCountry.currencySymbol}) (اختياري)',
+                                hintText: 'اتركه فارغاً إذا كان العرض بدون حد أدنى للمشتريات',
+                                helperText: 'اختياري - في حال تركه فارغاً يعتمد الذكاء الاصطناعي على تعليمات قراءة الفواتير والأصناف فقط',
+                                prefixIcon: Icons.payments_outlined,
+                              ),
+                              validator: (value) {
+                                if (value != null && value.trim().isNotEmpty) {
+                                  if (value.trim().toDoubleOrNull() == null) return 'رقم غير صحيح';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
+                          Expanded(
+                            flex: isMobile ? 0 : 1,
+                            child: TextFormField(
+                              controller: _requiredProductsController,
+                              style: adminText(context),
+                              decoration: _m3InputDecoration(
+                                context: context,
+                                labelText: 'تخصيص منتجات معينة (اختياري)',
+                                hintText: 'اتركه فارغاً لتضمين كافة منتجات الشركة تلقائياً',
                                   helperText: _selectedProductNames.isEmpty
                                       ? 'الوضع الافتراضي: كافة منتجات الشركة مشمولة'
                                       : 'محدد ${_selectedProductNames.length} صنف مخصص',
-                                  prefixIcon: Icons.shopping_basket_outlined,
-                                ),
+                                prefixIcon: Icons.shopping_basket_outlined,
                               ),
                             ),
-                          ],
-                        ),
-                        _buildProductSelectorSection(context, colorScheme, isMobile),
-                        _buildMultipleChancesSection(context, colorScheme, isMobile, activeCountry),
-                        _buildVoucherSerialsSettingSection(context, colorScheme, isMobile),
-                        _buildComplementaryReceiptsSettingSection(context, colorScheme, isMobile),
-                        _buildWhatsAppWinnerNotificationSettingSection(context, colorScheme, isMobile),
-                        _buildCampaignAgencyCredentialsSettingSection(context, colorScheme, isMobile),
-                      ],
-                    ),
+                          ),
+                        ],
+                      ),
+                      _buildProductSelectorSection(context, colorScheme, isMobile),
+                      _buildMultipleChancesSection(context, colorScheme, isMobile, activeCountry),
+                      _buildVoucherSerialsSettingSection(context, colorScheme, isMobile),
+                      _buildComplementaryReceiptsSettingSection(context, colorScheme, isMobile),
+                      _buildWhatsAppWinnerNotificationSettingSection(context, colorScheme, isMobile),
+                      _buildCampaignAgencyCredentialsSettingSection(context, colorScheme, isMobile),
+                    ],
+                  ),
 
-                    const SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
-                    // Section 2: Date range selectors
-                    _buildSectionCard(
-                      context: context,
-                      icon: Icons.calendar_month_rounded,
-                      title: 'فترة سريان الحملة',
-                      subtitle: 'حدد تاريخ بداية ونهاية سريان الحملة للتحقق من الفواتير',
-                      children: [
-                        Flex(
-                          direction: isMobile ? Axis.vertical : Axis.horizontal,
-                          children: [
-                            Expanded(
-                              flex: isMobile ? 0 : 1,
-                              child: OutlinedButton.icon(
-                                onPressed: () => _pickDate(true),
-                                icon: Icon(Icons.date_range_rounded, color: colorScheme.primary),
+                  // Section 2: Date range selectors
+                  _buildSectionCard(
+                    context: context,
+                    icon: Icons.calendar_month_rounded,
+                    title: 'فترة سريان الحملة',
+                    subtitle: 'حدد تاريخ بداية ونهاية سريان الحملة للتحقق من الفواتير',
+                    children: [
+                      Flex(
+                        direction: isMobile ? Axis.vertical : Axis.horizontal,
+                        children: [
+                          Expanded(
+                            flex: isMobile ? 0 : 1,
+                            child: OutlinedButton.icon(
+                              onPressed: () => _pickDate(true),
+                              icon: Icon(Icons.date_range_rounded, color: colorScheme.primary),
                                 label: Text(
-                                  _startDate == null 
-                                      ? 'تاريخ البداية: غير محدد' 
+                                  _startDate == null
+                                      ? 'تاريخ البداية: غير محدد'
                                       : 'البداية: ${campaignFirstDayLabel(_startDate)}',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                                  style: adminText(context, fontWeight: FontWeight.w600),
                                 ),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                                   side: BorderSide(
                                     color: _startDate != null ? colorScheme.primary : colorScheme.outlineVariant,
                                   ),
-                                ),
                               ),
                             ),
-                            if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
-                            Expanded(
-                              flex: isMobile ? 0 : 1,
-                              child: OutlinedButton.icon(
-                                onPressed: () => _pickDate(false),
-                                icon: Icon(Icons.event_busy_rounded, color: colorScheme.primary),
-                                label: Text(
+                          ),
+                          if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
+                          Expanded(
+                            flex: isMobile ? 0 : 1,
+                            child: OutlinedButton.icon(
+                              onPressed: () => _pickDate(false),
+                              icon: Icon(Icons.event_busy_rounded, color: colorScheme.primary),
+                              label: Text(
                                   _endDate == null
                                       ? 'آخر يوم في الحملة: غير محدد'
                                       : 'آخر يوم في الحملة: ${campaignLastDay(_endDate)!.day}/${campaignLastDay(_endDate)!.month} (شامل)',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                style: adminText(context, fontWeight: FontWeight.w600),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
                                   side: BorderSide(
                                     color: _endDate != null ? colorScheme.primary : colorScheme.outlineVariant,
                                   ),
-                                ),
                               ),
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
 
-                    const SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
-                    // Section 3: Game Type Selection
-                    _buildSectionCard(
-                      context: context,
-                      icon: Icons.casino_rounded,
-                      title: 'نوع اللعبة',
-                      subtitle: 'اختر نوع اللعبة التي ستظهر للعميل بعد التحقق من الفاتورة بنجاح',
-                      children: [
-                        DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: _selectedGameType,
-                          style: GoogleFonts.cairo(color: colorScheme.onSurface),
+                  // Section 3: Game Type Selection
+                  _buildSectionCard(
+                    context: context,
+                    icon: Icons.casino_rounded,
+                    title: 'نوع اللعبة',
+                    subtitle: 'اختر نوع اللعبة التي ستظهر للعميل بعد التحقق من الفاتورة بنجاح',
+                    children: [
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        initialValue: _selectedGameType,
+                        style: adminText(context, color: colorScheme.onSurface),
                           decoration: _m3InputDecoration(
                             context: context,
                             labelText: 'اختر نوع اللعبة',
                             prefixIcon: Icons.videogame_asset_rounded,
                           ),
-                          items: [
-                            DropdownMenuItem(
-                              value: 'wheel',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.casino_rounded, color: colorScheme.primary, size: 20),
-                                  const SizedBox(width: 10),
-                                  Text('عجلة الحظ', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                                ],
-                              ),
-                            ),
-                            DropdownMenuItem(
-                              value: 'scratch',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.style_rounded, color: colorScheme.primary, size: 20),
-                                  const SizedBox(width: 10),
-                                  Text('امسح واربح', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                                ],
-                              ),
-                            ),
-                            DropdownMenuItem(
-                              value: 'directGift',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.redeem_rounded, color: colorScheme.secondary, size: 20),
-                                  const SizedBox(width: 10),
-                                  Text('هدية فورية مباشرة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                                ],
-                              ),
-                            ),
-                            DropdownMenuItem(
-                              value: 'chooseGift',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.grid_view_rounded, color: colorScheme.primary, size: 20),
-                                  const SizedBox(width: 10),
-                                  Text('اختر هديتك - شبكة الاختيارات', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                                ],
-                              ),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() => _selectedGameType = value);
-                            }
-                          },
-                        ),
-                        if (_selectedGameType == 'chooseGift') ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer.withValues(alpha: 0.4),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
-                            ),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'wheel',
                             child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(Icons.touch_app_rounded, color: colorScheme.primary, size: 20),
+                                Icon(Icons.casino_rounded, color: colorScheme.primary, size: 20),
                                 const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'في نمط "اختر هديتك": تظهر للعميل شبكة بطاقات تفاعلية بكافة الهدايا المتوفرة في الحملة والفرع، ليختار بنفسه الهدية التي تفضلها بلمسة واحدة دون اعتماد على القرعة العشوائية أو عجلة الحظ.',
-                                    style: GoogleFonts.cairo(
+                                Text('عجلة الحظ', style: adminText(context, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ),
+                          DropdownMenuItem(
+                            value: 'scratch',
+                            child: Row(
+                              children: [
+                                Icon(Icons.style_rounded, color: colorScheme.primary, size: 20),
+                                const SizedBox(width: 10),
+                                Text('امسح واربح', style: adminText(context, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ),
+                          DropdownMenuItem(
+                            value: 'directGift',
+                            child: Row(
+                              children: [
+                                Icon(Icons.redeem_rounded, color: colorScheme.secondary, size: 20),
+                                const SizedBox(width: 10),
+                                Text('هدية فورية مباشرة', style: adminText(context, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ),
+                          DropdownMenuItem(
+                            value: 'chooseGift',
+                            child: Row(
+                              children: [
+                                Icon(Icons.grid_view_rounded, color: colorScheme.primary, size: 20),
+                                const SizedBox(width: 10),
+                                Text('اختر هديتك - شبكة الاختيارات', style: adminText(context, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _selectedGameType = value);
+                          }
+                        },
+                      ),
+                      if (_selectedGameType == 'chooseGift') ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colorScheme.primaryContainer.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.touch_app_rounded, color: colorScheme.primary, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'في نمط "اختر هديتك": تظهر للعميل شبكة بطاقات تفاعلية بكافة الهدايا المتوفرة في الحملة والفرع، ليختار بنفسه الهدية التي تفضلها بلمسة واحدة دون اعتماد على القرعة العشوائية أو عجلة الحظ.',
+                                    style: adminText(
+                                      context,
                                       fontSize: 13,
                                       color: colorScheme.onPrimaryContainer,
                                       fontWeight: FontWeight.w500,
                                     ),
-                                  ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
-                        if (_selectedGameType == 'directGift') ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: colorScheme.secondaryContainer.withValues(alpha: 0.4),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.3)),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(Icons.info_outline_rounded, color: colorScheme.secondary, size: 20),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'في نمط الهدية الفورية المباشرة: لن يتم إظهار سحب عشوائي للعميل، بل سيحصل فوراً على الهدية المخصصة للحملة بعد تدقيق الفاتورة. تأكد من تخصيص الهدية المطلوبة في قسم تخصيص الهدايا أدناه.',
-                                    style: GoogleFonts.cairo(
+                        ),
+                      ],
+                      if (_selectedGameType == 'directGift') ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryContainer.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.3)),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.info_outline_rounded, color: colorScheme.secondary, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'في نمط الهدية الفورية المباشرة: لن يتم إظهار سحب عشوائي للعميل، بل سيحصل فوراً على الهدية المخصصة للحملة بعد تدقيق الفاتورة. تأكد من تخصيص الهدية المطلوبة في قسم تخصيص الهدايا أدناه.',
+                                    style: adminText(
+                                      context,
                                       fontSize: 13,
                                       color: colorScheme.onSecondaryContainer,
                                       fontWeight: FontWeight.w500,
                                     ),
-                                  ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
+                  ),
 
-                    const SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
-                    // Section 5: Client Portal Settings & Terms
-                    _buildSectionCard(
-                      context: context,
-                      icon: Icons.language_rounded,
-                      title: 'إعدادات واجهة العميل والشروط',
-                      subtitle: 'النصوص والشروط وشعار الشركة التي تظهر للمستهلك في رابط الشركة المستهدفة',
-                      children: [
-                        // Company Logo Upload & Preview Card
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          margin: const EdgeInsets.only(bottom: 18),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
+                  // Section 5: Client Portal Settings & Terms
+                  _buildSectionCard(
+                    context: context,
+                    icon: Icons.language_rounded,
+                    title: 'إعدادات واجهة العميل والشروط',
+                    subtitle: 'النصوص والشروط وشعار الشركة التي تظهر للمستهلك في رابط الشركة المستهدفة',
+                    children: [
+                      // Company Logo Upload & Preview Card
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        margin: const EdgeInsets.only(bottom: 18),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
                               color: (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
                                   ? colorScheme.primary.withValues(alpha: 0.4)
                                   : colorScheme.outlineVariant.withValues(alpha: 0.5),
-                            ),
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              // Logo preview container
-                              Container(
-                                width: 76,
-                                height: 76,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            // Logo preview container
+                            Container(
+                              width: 76,
+                              height: 76,
+                              decoration: BoxDecoration(
+                                // White behind a real logo only: company logos are drawn for paper.
+                                  color: _pickedLogoBytes != null || _companyLogoUrl.isNotEmpty
+                                      ? Colors.white
+                                      : colorScheme.surface,
+                                borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: colorScheme.outlineVariant.withValues(alpha: 0.8),
                                     width: 1.5,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.06),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: _pickedLogoBytes != null
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: _pickedLogoBytes != null
                                     ? Image.memory(
                                         _pickedLogoBytes!,
                                         fit: BoxFit.contain,
                                       )
-                                    : (_companyLogoUrl.isNotEmpty
+                                  : (_companyLogoUrl.isNotEmpty
                                         ? Image.network(
                                             _companyLogoUrl,
                                             fit: BoxFit.contain,
@@ -6428,292 +6361,298 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                             size: 38,
                                             color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
                                           )),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'شعار / لوجو الشركة',
-                                          style: GoogleFonts.cairo(
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        'شعار / لوجو الشركة',
+                                          style: adminText(
+                                            context,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 14,
                                             color: colorScheme.onSurface,
                                           ),
-                                        ),
-                                        if (_pickedLogoBytes != null) ...[
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: colorScheme.tertiaryContainer,
-                                              borderRadius: BorderRadius.circular(6),
-                                              border: Border.all(color: colorScheme.tertiaryFixedDim),
-                                            ),
-                                            child: Text(
-                                              'جاهز للرفع والتخزين',
-                                              style: GoogleFonts.cairo(
+                                      ),
+                                      if (_pickedLogoBytes != null) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: colorScheme.tertiaryContainer,
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(color: colorScheme.tertiaryFixedDim),
+                                          ),
+                                          child: Text(
+                                            'جاهز للرفع والتخزين',
+                                              style: adminText(
+                                                context,
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.bold,
                                                 color: colorScheme.onTertiaryFixedVariant,
                                               ),
-                                            ),
                                           ),
-                                        ] else if (_companyLogoUrl.isNotEmpty) ...[
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        ),
+                                      ] else if (_companyLogoUrl.isNotEmpty) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                             decoration: BoxDecoration(
                                               color: colorScheme.primaryContainer,
-                                              borderRadius: BorderRadius.circular(6),
+                                              borderRadius: BorderRadius.circular(8),
                                             ),
-                                            child: Text(
-                                              'محفوظ سحابياً',
-                                              style: GoogleFonts.cairo(
+                                          child: Text(
+                                            'محفوظ سحابياً',
+                                              style: adminText(
+                                                context,
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.bold,
                                                 color: colorScheme.onPrimaryContainer,
                                               ),
-                                            ),
                                           ),
-                                        ],
+                                        ),
                                       ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'يتم حفظ اللوجو على السيرفر ليظهر دائماً للعميل والمندوب في صفحة الحملة.',
-                                      style: GoogleFonts.cairo(
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'يتم حفظ اللوجو على السيرفر ليظهر دائماً للعميل والمندوب في صفحة الحملة.',
+                                      style: adminText(
+                                        context,
                                         fontSize: 11,
                                         color: colorScheme.onSurfaceVariant,
                                         height: 1.3,
                                       ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 6,
-                                      children: [
-                                        FilledButton.tonalIcon(
-                                          onPressed: _pickCompanyLogo,
-                                          icon: const Icon(Icons.cloud_upload_rounded, size: 16),
-                                          label: Text(
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      FilledButton.tonalIcon(
+                                        onPressed: _pickCompanyLogo,
+                                        icon: const Icon(Icons.cloud_upload_rounded, size: 16),
+                                        label: Text(
                                             (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
                                                 ? 'تغيير صورة اللوجو'
                                                 : 'رفع لوجو الشركة (PNG / JPG / WebP)',
-                                            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-                                          ),
+                                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
+                                        ),
                                           style: FilledButton.styleFrom(
                                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          ),
+                                      ),
+                                      if (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
+                                        OutlinedButton.icon(
+                                          onPressed: () {
+                                            setState(() {
+                                              _pickedLogoBytes = null;
+                                              _pickedLogoFileName = null;
+                                              _companyLogoUrl = '';
+                                            });
+                                          },
+                                          icon: Icon(Icons.delete_outline_rounded, size: 16, color: colorScheme.error),
+                                          label: Text(
+                                            'إزالة اللوجو',
+                                            style: adminText(context, fontSize: 12, color: colorScheme.error, fontWeight: FontWeight.bold),
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            side: BorderSide(color: colorScheme.error.withValues(alpha: 0.4)),
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                           ),
                                         ),
-                                        if (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
-                                          OutlinedButton.icon(
-                                            onPressed: () {
-                                              setState(() {
-                                                _pickedLogoBytes = null;
-                                                _pickedLogoFileName = null;
-                                                _companyLogoUrl = '';
-                                              });
-                                            },
-                                            icon: Icon(Icons.delete_outline_rounded, size: 16, color: colorScheme.error),
-                                            label: Text(
-                                              'إزالة اللوجو',
-                                              style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.error, fontWeight: FontWeight.bold),
-                                            ),
-                                            style: OutlinedButton.styleFrom(
-                                              side: BorderSide(color: colorScheme.error.withValues(alpha: 0.4)),
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        CampaignWheelBrandingEditor(
-                          brandColor: _brandColor,
-                          logoUrls: _wheelLogoUrls,
-                          onColorChanged: (color) => setState(() => _brandColor = color),
-                          onLogosChanged: (urls) => setState(() => _wheelLogoUrls = urls),
-                          onBusyChanged: (busy) {
-                            if (mounted) setState(() => _uploadingWheelLogos = busy);
-                          },
-                          upload: _uploadWheelLogo,
-                        ),
-                        TextFormField(
-                          controller: _welcomeTitleController,
-                          style: GoogleFonts.cairo(),
-                          decoration: _m3InputDecoration(
-                            context: context,
-                            labelText: 'عنوان الصفحة للعميل',
-                            prefixIcon: Icons.title_rounded,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _welcomeMessageController,
-                          maxLines: 2,
-                          style: GoogleFonts.cairo(),
-                          decoration: _m3InputDecoration(
-                            context: context,
-                            labelText: 'رسالة الترحيب والتعليمات للعميل',
-                            prefixIcon: Icons.chat_bubble_outline_rounded,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _termsController,
-                          maxLines: 2,
-                          style: GoogleFonts.cairo(),
-                          decoration: _m3InputDecoration(
-                            context: context,
-                            labelText: 'الشروط والأحكام الخاصة بالحملة',
-                            prefixIcon: Icons.rule_rounded,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                _wizardStepBody(
-                  1,
-                  [
-                    // Section 4: Target Retail Chain and Outlets / Branches
-                    _buildRetailChainSection(context, colorScheme, isMobile),
-                  ],
-                ),
-                _wizardStepBody(
-                  2,
-                  [
-                    // Section 5: Prize Allocation from Company Inventory (Branch-Specific)
-                    _buildPrizeAllocationSection(context, colorScheme, isMobile),
-                  ],
-                ),
-                _wizardStepBody(
-                  3,
-                  [
-                    // Section 6: Unified AI & Promotional Rules Studio
-                    _buildUnifiedAiAndRulesStudio(context, colorScheme, isMobile, strings),
-                  ],
-                ),
-                _wizardStepBody(
-                  4,
-                  [
-                    // C-05: draft and dry-run actions (nothing here touches the live campaign).
-                    if (_draftId != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          children: [
-                            Icon(Icons.inventory_outlined, size: 18, color: colorScheme.onSurfaceVariant),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'بتشتغل على مسودة محفوظة. تفعيل الحملة هيحذفها من قائمة المسودات.',
-                                style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _isLoading ? null : _saveDraft,
-                          icon: const Icon(Icons.save_outlined),
-                          label: Text('حفظ كمسودة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _isLoading ? null : _tryWithReceipt,
-                          icon: const Icon(Icons.fact_check_outlined),
-                          label: Text('جرّب على فاتورة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-
-                    // N-01: unconfirmed save; links and QR wait for «تحقق».
-                    if (_pendingSavedEvent != null && _saveFlow.isPending) ...[
-                      CampaignSavePendingBanner(
-                        onVerify: _verifyPendingSave,
-                        verifying: _verifyingSave,
-                        message: _verifyMessage,
-                        errorDetail: _saveFlow.failure?.display,
-                        onClearPending: kIsWeb ? _clearPendingWrites : null,
+                      CampaignWheelBrandingEditor(
+                        brandColor: _brandColor,
+                        logoUrls: _wheelLogoUrls,
+                        onColorChanged: (color) => setState(() => _brandColor = color),
+                        onLogosChanged: (urls) => setState(() => _wheelLogoUrls = urls),
+                        onBusyChanged: (busy) {
+                          if (mounted) setState(() => _uploadingWheelLogos = busy);
+                        },
+                        upload: _uploadWheelLogo,
+                      ),
+                      TextFormField(
+                        controller: _welcomeTitleController,
+                        style: adminText(context),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'عنوان الصفحة للعميل',
+                            prefixIcon: Icons.title_rounded,
+                          ),
                       ),
                       const SizedBox(height: 14),
-                    ] else if (_saveFailure != null) ...[
-                      // TAG-43: the save failed; the real error stays on screen.
+                      TextFormField(
+                        controller: _welcomeMessageController,
+                        maxLines: 2,
+                        style: adminText(context),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'رسالة الترحيب والتعليمات للعميل',
+                            prefixIcon: Icons.chat_bubble_outline_rounded,
+                          ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _termsController,
+                        maxLines: 2,
+                        style: adminText(context),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'الشروط والأحكام الخاصة بالحملة',
+                            prefixIcon: Icons.rule_rounded,
+                          ),
+                      ),
+                    ],
+                  ),
+                  ],
+                ),
+                _wizardStepBody(
+                  1,
+                  [
+                  // Section 4: Target Retail Chain and Outlets / Branches
+                  _buildRetailChainSection(context, colorScheme, isMobile),
+                  ],
+                ),
+                _wizardStepBody(
+                  2,
+                  [
+                  // Section 5: Prize Allocation from Company Inventory (Branch-Specific)
+                  _buildPrizeAllocationSection(context, colorScheme, isMobile),
+                  ],
+                ),
+                _wizardStepBody(
+                  3,
+                  [
+                  // Section 6: Unified AI & Promotional Rules Studio
+                  _buildUnifiedAiAndRulesStudio(context, colorScheme, isMobile, strings),
+                  ],
+                ),
+                _wizardStepBody(
+                  4,
+                  [
+                  // C-05: draft and dry-run actions (nothing here touches the live campaign).
+                  if (_draftId != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Icon(Icons.inventory_outlined, size: 18, color: colorScheme.onSurfaceVariant),
+                          const SizedBox(width: 6),
+                          Expanded(
+                              child: Text(
+                                'بتشتغل على مسودة محفوظة. تفعيل الحملة هيحذفها من قائمة المسودات.',
+                                style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
+                              ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _isLoading ? null : _saveDraft,
+                        icon: const Icon(Icons.save_outlined),
+                        label: Text('حفظ كمسودة', style: adminText(context, fontWeight: FontWeight.bold)),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _isLoading ? null : _tryWithReceipt,
+                        icon: const Icon(Icons.fact_check_outlined),
+                        label: Text('جرّب على فاتورة', style: adminText(context, fontWeight: FontWeight.bold)),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  // N-01: unconfirmed save; links and QR wait for «تحقق».
+                  if (_pendingSavedEvent != null && _saveFlow.isPending) ...[
+                    CampaignSavePendingBanner(
+                      onVerify: _verifyPendingSave,
+                      verifying: _verifyingSave,
+                      message: _verifyMessage,
+                      errorDetail: _saveFlow.failure?.display,
+                      onClearPending: kIsWeb ? _clearPendingWrites : null,
+                    ),
+                    const SizedBox(height: 14),
+                  ] else if (_saveFailure != null) ...[
+                    // TAG-43: the save failed; the real error stays on screen.
                       CampaignSaveFailedBanner(
                         failure: _saveFailure!,
                         onClearPending: kIsWeb ? _clearPendingWrites : null,
                       ),
-                      const SizedBox(height: 14),
-                    ],
-                    // Save / Submit Button
-                    Row(
-                      children: [
-                        if (isEditing) ...[
-                          Expanded(
-                            flex: 1,
-                            child: OutlinedButton.icon(
-                              onPressed: _isLoading ? null : _deleteEvent,
-                              icon: Icon(Icons.delete_forever_rounded, size: 22, color: colorScheme.error),
-                              label: Text(
-                                strings.deleteCampaignBtn,
-                                style: GoogleFonts.cairo(
+                    const SizedBox(height: 14),
+                  ],
+                  // Save / Submit Button
+                  Builder(builder: (context) {
+                      final deleteButton = OutlinedButton.icon(
+                        onPressed: _isLoading ? null : _deleteEvent,
+                        icon: Icon(Icons.delete_forever_rounded, size: 22, color: colorScheme.error),
+                        label: Text(
+                          strings.deleteCampaignBtn,
+                                style: adminText(
+                                  context,
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.error,
                                 ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: colorScheme.error,
-                                side: BorderSide(color: colorScheme.error.withValues(alpha: 0.6), width: 1.5),
-                                padding: const EdgeInsets.symmetric(vertical: 18),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                        ],
-                        Expanded(
-                          flex: 2,
-                          child: FilledButton.icon(
-                            onPressed: _isLoading ? null : _saveEvent,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colorScheme.error,
+                          side: BorderSide(color: colorScheme.error.withValues(alpha: 0.6), width: 1.5),
+                          padding: const EdgeInsets.symmetric(vertical: 18),
+                        ),
+                      );
+                      final saveButton = FilledButton.icon(
+                        onPressed: _isLoading ? null : _saveEvent,
                             icon: _isLoading
                                 ? const SizedBox(
                                     width: 22,
                                     height: 22,
-                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.2),
+                                    child: CircularProgressIndicator(strokeWidth: 2.2),
                                   )
                                 : const Icon(Icons.check_circle_rounded, size: 22),
                             label: Text(
                               isEditing ? 'مراجعة وحفظ التعديل' : 'مراجعة وتفعيل الحملة',
-                              style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             style: FilledButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 18),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                      );
+                      // Both labels need the whole width of a phone.
+                      if (isMobile) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            saveButton,
+                            if (isEditing) ...[const SizedBox(height: 8), deleteButton],
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          if (isEditing) ...[Expanded(child: deleteButton), const SizedBox(width: 14)],
+                          Expanded(flex: 2, child: saveButton),
+                        ],
+                      );
+                    }),
+                        ],
+                  ),
                 const SizedBox(height: 20),
                 _buildWizardNav(),
               ],
@@ -6764,7 +6703,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   children: [
                     Text(
                       'نطاق منتجات العرض من كتالوج الشركة',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                         color: colorScheme.onSurface,
@@ -6776,7 +6716,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           : totalCount > 0
                               ? 'الوضع الافتراضي: الحملة تسري على جميع منتجات الشركة ($totalCount منتج) دون استثناء'
                               : 'لم يتم تسجيل منتجات في كتالوج الشركة بعد',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         color: selectedNames.isNotEmpty ? colorScheme.primary : colorScheme.onSurfaceVariant,
                         fontWeight: selectedNames.isNotEmpty ? FontWeight.w600 : FontWeight.normal,
@@ -6823,14 +6764,17 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         size: 22,
                       ),
                       const SizedBox(width: 10),
-                      Text(
-                        totalCount > 0
-                            ? 'العرض يسري على كافة منتجات الشركة ($totalCount صنف)'
-                            : 'العرض يسري على كافة فواتير الشركة',
-                        style: GoogleFonts.cairo(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
+                      Flexible(
+                        child: Text(
+                          totalCount > 0
+                              ? 'العرض يسري على كافة منتجات الشركة ($totalCount صنف)'
+                              : 'العرض يسري على كافة فواتير الشركة',
+                          style: adminText(
+                            context,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
+                          ),
                         ),
                       ),
                     ],
@@ -6842,10 +6786,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       icon: const Icon(Icons.tune_rounded, size: 16),
                       label: Text(
                         '🎯 تخصيص أصناف محددة فقط',
-                        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                       style: FilledButton.styleFrom(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       ),
                     ),
@@ -6854,7 +6797,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             ),
           ] else ...[
             // Custom Selection Mode (Header + Material Design 3 Table)
-            Row(
+            Wrap(
+ spacing: 8, runSpacing: 8, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -6864,31 +6808,29 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   ),
                   child: Text(
                     'قائمة الأصناف المخصصة (${selectedNames.length} صنف)',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onPrimaryContainer,
                     ),
                   ),
                 ),
-                const Spacer(),
+
                 FilledButton.tonalIcon(
                   onPressed: _showProductSelectorDialog,
                   icon: const Icon(Icons.edit_note_rounded, size: 16),
-                  label: Text('تعديل الأصناف', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold)),
+                  label: Text('تعديل الأصناف', style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold)),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
-                const SizedBox(width: 8),
                 OutlinedButton.icon(
                   onPressed: _clearSelectedProducts,
                   icon: const Icon(Icons.undo_rounded, size: 16),
-                  label: Text('العودة لتضمين كافة المنتجات', style: GoogleFonts.cairo(fontSize: 11)),
+                  label: Text('العودة لتضمين كافة المنتجات', style: adminText(context, fontSize: 11)),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
               ],
@@ -6913,6 +6855,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       });
     }
 
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+
     return Container(
       decoration: BoxDecoration(
         color: colorScheme.surface,
@@ -6935,7 +6879,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   width: 36,
                   child: Text(
                     'م',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSurface),
+                    style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSurface),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -6943,21 +6887,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 Expanded(
                   child: Text(
                     'اسم المنتج المشمول في الحملة',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSurface),
+                    style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSurface),
                   ),
                 ),
+                if (!narrow)
                 SizedBox(
                   width: 150,
                   child: Text(
                     'الباركود',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSurface),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSurface),
                   ),
                 ),
                 SizedBox(
                   width: 44,
                   child: Text(
                     'إجراء',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSurface),
+                    style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.onSurface),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -6978,6 +6923,57 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               itemBuilder: (context, index) {
                 final item = tableItems[index];
                 final isEven = index % 2 == 0;
+                final name = Text(
+                  item['name']!,
+                          style: adminText(
+                            context,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface,
+                          ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                );
+                final barcode = Row(
+                  children: [
+                            Flexible(child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          item['barcode']!,
+                                style: adminText(
+ context,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: colorScheme.primary,
+                        ),
+                      ),
+                            )),
+                    if (item['barcode'] != '—') ...[
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: item['barcode']!));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('تم نسخ الباركود (${item['barcode']})'),
+                                      duration: const Duration(seconds: 1),
+                                    ),
+                                  );
+                        },
+                        borderRadius: BorderRadius.circular(4),
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.primary),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
 
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -6989,7 +6985,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         width: 36,
                         child: Text(
                           item['index']!,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             color: colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.bold,
@@ -7000,62 +6997,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       const SizedBox(width: 8),
 
                       // Product Name
-                      Expanded(
-                        child: Text(
-                          item['name']!,
-                          style: GoogleFonts.cairo(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurface,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-
-                      // Barcode
-                      SizedBox(
-                        width: 150,
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
-                              ),
-                              child: Text(
-                                item['barcode']!,
-                                style: GoogleFonts.robotoMono(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.primary,
-                                ),
-                              ),
-                            ),
-                            if (item['barcode'] != '—') ...[
-                              const SizedBox(width: 4),
-                              InkWell(
-                                onTap: () {
-                                  Clipboard.setData(ClipboardData(text: item['barcode']!));
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text('تم نسخ الباركود (${item['barcode']})'),
-                                      duration: const Duration(seconds: 1),
-                                    ),
-                                  );
-                                },
-                                borderRadius: BorderRadius.circular(4),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(3),
-                                  child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.primary),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
+Expanded(child: narrow ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, const SizedBox(height: 4), barcode]) : name),
+                      if (!narrow) SizedBox(width: 150, child: barcode),
 
                       // Delete Button
                       SizedBox(
@@ -7131,7 +7074,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   children: [
                     Text(
                       'مضاعفة فرص السحب والجوائز',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                         color: colorScheme.onSurface,
@@ -7140,7 +7084,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     const SizedBox(height: 2),
                     Text(
                       'منح العميل فرص سحب أو جوائز إضافية عند تكرار شراء كميات المنتجات المشروطة أو مضاعفة قيمة الفاتورة.',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -7168,7 +7113,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             // Multiplier Basis Mode Selector (M3 Segmented Button)
             Text(
               'طريقة احتساب المضاعفة:',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: colorScheme.onSurface,
@@ -7205,7 +7151,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 style: ButtonStyle(
                   visualDensity: VisualDensity.compact,
                   textStyle: WidgetStatePropertyAll(
-                    GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    adminText(context, fontSize: 12.5, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -7240,7 +7186,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   ? '💰 مضاعفة حسب المبلغ: كل ${minSpend.toStringAsFixed(0)} $currency = فرصة سحب واحدة (مثال: ${(minSpend * 2).toStringAsFixed(0)} $currency = فرصتان، ${(minSpend * 3).toStringAsFixed(0)} $currency = 3 فرص).'
                                   : 'تنبيه: لمضاعفة الفرص بناءً على المبلغ، يرجى إدخال الحد الأدنى للشراء أعلاه.')
                               : '✨ نظام مركب ذكي: مضاعفة الجوائز الفورية عند تكرار كميات الأصناف المشروطة + مضاعفة فرص السحب واللعب لكل مضاعف للحد الأدنى من المبلغ (${minSpend > 0 ? minSpend.toStringAsFixed(0) : '...'} $currency).'),
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: colorScheme.primary,
@@ -7258,7 +7205,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               controller: _maxChancesController,
               keyboardType: TextInputType.number,
               inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
-              style: GoogleFonts.cairo(),
+              style: adminText(context),
               onChanged: (_) {
                 _updatePromptForMultipleChances(_allowMultipleChances);
               },
@@ -7336,7 +7283,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               Expanded(
                 child: Text(
                   isAr ? 'أرقام كروت المشتريات' : 'Voucher card numbers',
-                  style: GoogleFonts.cairo(fontSize: 14.5, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
+                  style: adminText(context, fontSize: 14.5, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
                 ),
               ),
             ],
@@ -7347,9 +7294,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             child: SegmentedButton<String>(
               showSelectedIcon: !isMobile,
               segments: [
-                ButtonSegment(value: 'required', icon: const Icon(Icons.lock_rounded, size: 18), label: Text(isAr ? 'إجباري' : 'Required', style: GoogleFonts.cairo(fontSize: 13))),
-                ButtonSegment(value: 'optional', icon: const Icon(Icons.edit_note_rounded, size: 18), label: Text(isAr ? 'اختياري' : 'Optional', style: GoogleFonts.cairo(fontSize: 13))),
-                ButtonSegment(value: 'hidden', icon: const Icon(Icons.visibility_off_rounded, size: 18), label: Text(isAr ? 'مخفي' : 'Hidden', style: GoogleFonts.cairo(fontSize: 13))),
+                ButtonSegment(value: 'required', icon: isMobile ? null : const Icon(Icons.lock_rounded, size: 18), label: Text(isAr ? 'إجباري' : 'Required', style: adminText(context, fontSize: 13))),
+                ButtonSegment(value: 'optional', icon: isMobile ? null : const Icon(Icons.edit_note_rounded, size: 18), label: Text(isAr ? 'اختياري' : 'Optional', style: adminText(context, fontSize: 13))),
+                ButtonSegment(value: 'hidden', icon: isMobile ? null : const Icon(Icons.visibility_off_rounded, size: 18), label: Text(isAr ? 'مخفي' : 'Hidden', style: adminText(context, fontSize: 13))),
               ],
               selected: {mode},
               onSelectionChanged: (v) => setState(() {
@@ -7358,7 +7305,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(desc, style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant, height: 1.35)),
+          Text(desc, style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant, height: 1.35)),
         ],
       ),
     );
@@ -7399,7 +7346,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               Icons.receipt_long_rounded,
               size: 20,
               color: _allowComplementaryReceipts
-                  ? Colors.white
+                  ? colorScheme.onPrimary
                   : colorScheme.onSurfaceVariant,
             ),
           ),
@@ -7415,7 +7362,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   children: [
                     Text(
                       'السماح بالفواتير التكميلية',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                         color: colorScheme.onSurface,
@@ -7431,7 +7379,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       ),
                       child: Text(
                         _allowComplementaryReceipts ? 'مفعل (يسمح بدمج الفواتير)' : 'معطل (فاتورة واحدة فقط)',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: _allowComplementaryReceipts
@@ -7447,7 +7396,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   _allowComplementaryReceipts
                       ? 'يسمح للعميل برفع بونين منفصلين لنفس السوبرماركت والفرع في نفس اليوم (أحدهما بون أساسي والآخر بون تكميلي مثل "تكملة الفاتورة") ودمج إجمالي مشترياتهما لتأهيل العميل لمستويات الجوائز الأعلى.'
                       : 'يلزم استيفاء شروط العرض في فاتورة كاشير واحدة مستقلة بذاتها، ويمنع دمج أو جمع أكثر من بون كاشير منفصل لنفس المعاملة.',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     color: colorScheme.onSurfaceVariant,
                     height: 1.35,
@@ -7508,7 +7458,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               Icons.mark_chat_read_rounded,
               size: 20,
               color: isEnabled
-                  ? Colors.white
+                  ? colorScheme.onPrimary
                   : colorScheme.onSurfaceVariant,
             ),
           ),
@@ -7524,7 +7474,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   children: [
                     Text(
                       'إرسال التهنئة التلقائي للفائزين عبر الواتساب',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                         color: colorScheme.onSurface,
@@ -7540,7 +7491,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       ),
                       child: Text(
                         isEnabled ? 'إرسال تلقائي مفعل 🟢' : 'معطل لهذه الحملة ⏸️',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: isEnabled
@@ -7556,7 +7508,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   isEnabled
                       ? 'عند تفعيل هذا الخيار، يقوم النظام تلقائياً بإرسال رسالة تهنئة احتفالية رسمية برقم الفاتورة واسم الجائزة وكود كارت المشتريات إلى هاتف العميل عبر الواتساب فور تأكيد تسليم الهدية.'
                       : 'تم تعطيل إرسال رسائل التهنئة عبر الواتساب لهذه الحملة تحديداً، ولن يتم إرسال أي رسائل تلقائية للعملاء عند استلام هداياهم.',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     color: colorScheme.onSurfaceVariant,
                     height: 1.35,
@@ -7594,6 +7547,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     // page only turns it on (with an optional username) or off.
     final alreadyOn = (_openedEvent ?? widget.eventToEdit)?.hasCustomAgencyCredentials ?? false;
 
+    final loginCards = widget.eventToEdit == null ? null : OutlinedButton.icon(
+            onPressed: () {
+                      PortalCredentialsDialog.show(
+                        context,
+                        companySlug: slugPreview,
+                        companyName: _targetCompanyController.text.trim(),
+                        event: widget.eventToEdit,
+                      );
+            },
+            icon: const Icon(Icons.key_rounded, size: 16),
+                    label: Text(
+                      isAr ? 'بطاقات الدخول' : 'Login Cards',
+                      style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+          );
+
     return Container(
       margin: const EdgeInsets.only(top: 16),
       padding: EdgeInsets.all(isMobile ? 14 : 18),
@@ -7601,7 +7570,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         color: _hasCustomAgencyCredentials
             ? colorScheme.secondaryContainer.withValues(alpha: 0.25)
             : colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: _hasCustomAgencyCredentials
               ? colorScheme.secondary.withValues(alpha: 0.45)
@@ -7635,21 +7604,21 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Flexible(
-                          child: Text(
+                        Text(
                             isAr
                                 ? 'تخصيص كلمة مرور مستقلة لشركة الدعاية في هذه الحملة'
                                 : 'Custom Campaign-Specific Agency Credentials (Tier 2)',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: isMobile ? 14 : 15,
                               fontWeight: FontWeight.bold,
                               color: colorScheme.onSurface,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
+
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
@@ -7662,7 +7631,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             _hasCustomAgencyCredentials
                                 ? (isAr ? 'مخصص للحملة 🔒' : 'Campaign Custom 🔒')
                                 : (isAr ? 'موروث من الشركة ($defaultOpsUser)' : 'Inherited ($defaultOpsUser)'),
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: _hasCustomAgencyCredentials
@@ -7686,35 +7656,20 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           : (isAr
                               ? 'الوضع الافتراضي: الحملة بتستعمل يوزر شركة الدعاية بتاع الشركة ($defaultOpsUser).'
                               : 'Default (Tier 1): uses the company-wide Agency Operations login ($defaultOpsUser).'),
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         color: colorScheme.onSurfaceVariant,
                         height: 1.35,
                       ),
                     ),
+                    if (loginCards != null && isMobile) ...[const SizedBox(height: 8), loginCards],
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              if (widget.eventToEdit != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      PortalCredentialsDialog.show(
-                        context,
-                        companySlug: slugPreview,
-                        companyName: _targetCompanyController.text.trim(),
-                        event: widget.eventToEdit,
-                      );
-                    },
-                    icon: const Icon(Icons.key_rounded, size: 16),
-                    label: Text(
-                      isAr ? 'بطاقات الدخول' : 'Login Cards',
-                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
+              if (loginCards != null && !isMobile)
+ Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: loginCards),
               Switch.adaptive(
                 value: _hasCustomAgencyCredentials,
                 activeTrackColor: colorScheme.secondary,
@@ -7732,7 +7687,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _customAgencyUsernameController,
-              style: GoogleFonts.sourceCodePro(fontSize: 13, fontWeight: FontWeight.w600),
+              style: adminText(context, fontSize: 13, fontWeight: FontWeight.w600),
               decoration: _m3InputDecoration(
                 context: context,
                 labelText: isAr ? 'اسم مستخدم شركة الدعاية المخصص للحملة' : 'Custom Campaign Agency Username',
@@ -7754,13 +7709,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     required List<Widget> children,
     Widget? actionBadge,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
 
     return Card(
       elevation: 0,
       color: colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: colorScheme.outlineVariant.withValues(alpha: 0.6),
           width: 1,
@@ -7788,7 +7743,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     children: [
                       Text(
                         title,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onSurface,
@@ -7796,7 +7752,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       ),
                       Text(
                         subtitle,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 12,
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -7816,7 +7773,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   }
 
   Widget _buildVariableChip(BuildContext context, String variable, String label) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -7832,16 +7789,17 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         children: [
           Text(
             variable,
-            style: const TextStyle(
+            style: adminStyle(context, const TextStyle(
               fontFamily: 'monospace',
               fontSize: 12,
               fontWeight: FontWeight.bold,
-            ),
+            )),
           ),
           const SizedBox(width: 6),
           Text(
             '($label)',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 11,
               color: colorScheme.onSurfaceVariant,
             ),
@@ -7861,19 +7819,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            colorScheme.primary.withValues(alpha: 0.08),
-            colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: colorScheme.primary.withValues(alpha: 0.35),
-          width: 1.5,
-        ),
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
       ),
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -7904,7 +7851,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         Flexible(
                           child: Text(
                             'استوديو العروض وقواعد الذكاء الاصطناعي',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                               color: colorScheme.onSurface,
@@ -7915,18 +7863,16 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [colorScheme.primary, colorScheme.secondary],
-                            ),
+                            color: colorScheme.primary,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Text(
+                          child: Text(
                             'AI ⚡ Studio',
-                            style: TextStyle(
-                              color: Colors.white,
+                            style: adminStyle(context, TextStyle(
+                              color: colorScheme.onPrimary,
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                            ),
+                            )),
                           ),
                         ),
                       ],
@@ -7934,10 +7880,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     const SizedBox(height: 2),
                     Text(
                       'إدارة وتنسيق قواعد العروض والجوائز الترويجية، وربطها بمخزون الشركة، وتوليد منطق الفحص الذكي تلقائياً.',
-                      style: TextStyle(
+                      style: adminStyle(context, TextStyle(
                         fontSize: 12.5,
                         color: colorScheme.onSurfaceVariant,
-                      ),
+                      )),
                     ),
                   ],
                 ),
@@ -7966,7 +7912,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       Expanded(
                         child: Text(
                           'الكاشف الذكي: تم رصد (${conflicts.length}) تعارض أو تكرار في قواعد العرض',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 13.5,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onSecondaryContainer,
@@ -7981,8 +7928,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       margin: const EdgeInsets.only(top: 6),
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(10),
+                        color: colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: colorScheme.secondaryFixedDim),
                       ),
                       child: Row(
@@ -7993,7 +7940,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               children: [
                                 Text(
                                   conflict.title,
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12.5,
                                     color: colorScheme.onSecondaryContainer,
@@ -8001,7 +7949,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 ),
                                 Text(
                                   conflict.description,
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 11.5,
                                     color: colorScheme.onSecondaryContainer,
                                   ),
@@ -8012,15 +7961,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           if (conflict.onResolve != null && conflict.suggestedFixLabel != null)
                             FilledButton.tonal(
                               style: FilledButton.styleFrom(
-                                backgroundColor: colorScheme.onSecondaryFixedVariant,
-                                foregroundColor: Colors.white,
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               ),
                               onPressed: conflict.onResolve,
                               child: Text(
                                 conflict.suggestedFixLabel!,
-                                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                               ),
                             ),
                         ],
@@ -8044,29 +7990,30 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.touch_app_rounded, color: colorScheme.primary, size: 18),
-                    const SizedBox(width: 8),
-                    Text(
-                      '1️⃣ إضافة وتحديد عروض الحملة:',
-                      style: GoogleFonts.cairo(
+                Wrap(
+alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 8, children: [Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.touch_app_rounded, color: colorScheme.primary, size: 18),
+                        const SizedBox(width: 8),
+                    Flexible(child: Text(
+                            '1️⃣ إضافة وتحديد عروض الحملة:',
+                      style: adminText(
+                        context,
                         fontSize: 13.5,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSurface,
-                      ),
-                    ),
-                    const Spacer(),
+                          ),
+                    ))],),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         side: BorderSide(color: colorScheme.onTertiaryFixedVariant.withValues(alpha: 0.5)),
                       ),
                       icon: Icon(Icons.add_rounded, size: 16, color: colorScheme.tertiary),
                       label: Text(
                         strings.addCustomRuleBtn,
-                        style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryFixedVariant),
+                        style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryFixedVariant),
                       ),
                       onPressed: () => _showAddOrEditPromotionalRuleDialog(context),
                     ),
@@ -8089,60 +8036,60 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         children: [
                           Icon(Icons.flash_on_rounded, size: 18, color: colorScheme.secondary),
                           const SizedBox(width: 8),
-                          Text(
-                            '⚡ نماذج عروض وقواعد شائعة جاهزة (إدراج فوري بنقرة واحدة)...',
-                            style: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
-                          ),
+                          Expanded(child: Text(
+                              '⚡ نماذج عروض وقواعد شائعة جاهزة (إدراج فوري بنقرة واحدة)...',
+                              style: adminText(context, fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
+                          )),
                         ],
                       ),
                       items: [
                         DropdownMenuItem(
                           value: 'oral_bundle_range_all',
-                          child: Text('✨🦷 إدراج حزم العناية بالفم الثلاثة بنطاق الأسعار والخصومات (95-140-190 ج.م)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.tertiary)),
+                          child: Text('✨🦷 إدراج حزم العناية بالفم الثلاثة بنطاق الأسعار والخصومات (95-140-190 ج.م)', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.tertiary))),
                         ),
                         DropdownMenuItem(
                           value: 'oral_bundle_100',
-                          child: Text('🦷 حزمة العناية بالفم 1: سيجنال أو كلوس اب ≥ 100 ج.م -> كارت مشتريات 25 ج.م', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('🦷 حزمة العناية بالفم 1: سيجنال أو كلوس اب ≥ 100 ج.م -> كارت مشتريات 25 ج.م', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'oral_bundle_150',
-                          child: Text('🦷 حزمة العناية بالفم 2: سيجنال أو كلوس اب ≥ 150 ج.م -> كارت مشتريات 50 ج.م', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('🦷 حزمة العناية بالفم 2: سيجنال أو كلوس اب ≥ 150 ج.م -> كارت مشتريات 50 ج.م', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'oral_bundle_200',
-                          child: Text('🦷 حزمة العناية بالفم 3: سيجنال أو كلوس اب ≥ 200 ج.م -> كارت مشتريات 75 ج.م', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('🦷 حزمة العناية بالفم 3: سيجنال أو كلوس اب ≥ 200 ج.م -> كارت مشتريات 75 ج.م', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'tresemme_single',
-                          child: Text('🧴 شراء 1 تريزيمي 400 مل -> هدية تريزيمي 250 مل', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('🧴 شراء 1 تريزيمي 400 مل -> هدية تريزيمي 250 مل', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'tresemme_shrink',
-                          child: Text('🧴 شراء عرض شرنك تريزيمي 2ق (أو بكج مزدوج) -> هدية تريزيمي 250 مل', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('🧴 شراء عرض شرنك تريزيمي 2ق (أو بكج مزدوج) -> هدية تريزيمي 250 مل', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'clear_360',
-                          child: Text('🧴 شراء 1 كلير 360 مل -> هدية كلير 90 مل', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('🧴 شراء 1 كلير 360 مل -> هدية كلير 90 مل', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'spray_1pc_50',
-                          child: Text('💳 شراء 1 اسبراي ريكسونا أو أكس -> كارت مشتريات 50 ج.م', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('💳 شراء 1 اسبراي ريكسونا أو أكس -> كارت مشتريات 50 ج.م', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'spray_2pc_125',
-                          child: Text('💳 شراء 2 اسبراي ريكسونا أو أكس -> كارت مشتريات 125 ج.م (2×50 + 1×25)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('💳 شراء 2 اسبراي ريكسونا أو أكس -> كارت مشتريات 125 ج.م (2×50 + 1×25)', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'rollon_2pc_50',
-                          child: Text('💳 شراء 2 رول أون ريكسونا أو أكس -> كارت مشتريات 50 ج.م', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('💳 شراء 2 رول أون ريكسونا أو أكس -> كارت مشتريات 50 ج.م', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'axe_twin_shrink',
-                          child: Text('💳 شراء عرض شرنك أكس المزدوج (بندل 2 قطعة) -> كارت مشتريات 125 ج.م', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('💳 شراء عرض شرنك أكس المزدوج (بندل 2 قطعة) -> كارت مشتريات 125 ج.م', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                         DropdownMenuItem(
                           value: 'sunsilk_2pc_50',
-                          child: Text('💳 شراء 2 صانسيلك (أو عرض شامبو+بلسم المزدوج) -> كارت مشتريات 50 ج.م', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+                          child: Text('💳 شراء 2 صانسيلك (أو عرض شامبو+بلسم المزدوج) -> كارت مشتريات 50 ج.م', style: adminStyle(context, TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold))),
                         ),
                       ],
                       onChanged: (val) {
@@ -8173,7 +8120,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     ),
                     title: Text(
                       'أو صياغة فكرة العرض بحرية عبر مساعد الذكاء الاصطناعي 🪄',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.primary,
@@ -8185,13 +8133,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         controller: _promotionalIdeaController,
                         maxLines: 3,
                         minLines: 2,
-                        style: const TextStyle(fontSize: 13, height: 1.4),
+                        style: adminStyle(context, const TextStyle(fontSize: 13, height: 1.4)),
                         decoration: InputDecoration(
                           hintText: strings.aiCampaignIdeaHint,
-                          hintStyle: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
-                          filled: true,
-                          fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: colorScheme.outlineVariant)),
+                          hintStyle: adminStyle(context, TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6))),
                           contentPadding: const EdgeInsets.all(10),
                         ),
                       ),
@@ -8205,16 +8150,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               ? const SizedBox(
                                   width: 16,
                                   height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.white)),
+                                  child: CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : const Icon(Icons.auto_awesome_rounded, size: 18),
                           label: Text(
                             _isAiStructuringRules ? strings.aiGeneratingRulesLoading : strings.aiGenerateRulesBtn,
-                            style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: colorScheme.primary,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                           ),
                         ),
                       ),
@@ -8232,14 +8173,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             children: [
               Icon(Icons.fact_check_rounded, color: colorScheme.primary, size: 20),
               const SizedBox(width: 8),
-              Text(
-                '2️⃣ قواعد العروض والجوائز المعتمدة في الحملة:',
-                style: GoogleFonts.cairo(
+              Expanded(child: Text(
+                  '2️⃣ قواعد العروض والجوائز المعتمدة في الحملة:',
+                style: adminText(
+                  context,
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
                   color: colorScheme.onSurface,
                 ),
-              ),
+              )),
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -8249,19 +8191,19 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 ),
                 child: Text(
                   '${_promotionalRules.length}',
-                  style: TextStyle(
+                  style: adminStyle(context, TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onPrimaryContainer,
-                  ),
+                  )),
                 ),
               ),
-              const Spacer(),
+
               if (_promotionalRules.isNotEmpty)
                 TextButton.icon(
                   style: TextButton.styleFrom(foregroundColor: colorScheme.error),
                   icon: const Icon(Icons.clear_all_rounded, size: 16),
-                  label: Text('مسح الكل', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold)),
+                  label: Text('مسح الكل', style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold)),
                   onPressed: () {
                     setState(() {
                       _promotionalRules.clear();
@@ -8281,7 +8223,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
               ),
               child: Column(
@@ -8290,11 +8232,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   const SizedBox(height: 8),
                   Text(
                     'لم يتم إضافة أي قواعد عروض ترويجية حتى الآن',
-                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.onSurfaceVariant),
+                    style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.onSurfaceVariant),
                   ),
                   Text(
                     'اختر نموذجاً جاهزاً من القائمة أعلاه أو أضف قاعدة مخصصة بنقرة واحدة.',
-                    style: GoogleFonts.cairo(fontSize: 11.5, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
+                    style: adminText(context, fontSize: 11.5, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
                   ),
                 ],
               ),
@@ -8318,7 +8260,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: colorScheme.tertiaryContainer,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: colorScheme.tertiaryFixedDim),
             ),
             child: Row(
@@ -8328,7 +8270,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 Expanded(
                   child: Text(
                     'منطق تدقيق وفحص الذكاء الاصطناعي متزامن ويعمل تلقائياً في الخلفية 100%',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onTertiaryContainer,
@@ -8351,7 +8294,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               leading: Icon(Icons.code_rounded, size: 18, color: colorScheme.onSurfaceVariant),
               title: Text(
                 '👁️ معاينة أو تخصيص متقدم لتعليمات قراءة الفواتير - اختياري للمطورين',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: colorScheme.onSurfaceVariant,
@@ -8373,12 +8317,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         backgroundColor: colorScheme.onTertiaryFixedVariant.withValues(alpha: 0.12),
                         foregroundColor: colorScheme.onTertiaryFixedVariant,
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
                       icon: const Icon(Icons.auto_awesome_rounded, size: 15),
                       label: Text(
                         strings.syncPromptFromRulesBtn,
-                        style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold),
+                        style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold),
                       ),
                       onPressed: _syncPromptFromRules,
                     ),
@@ -8388,18 +8331,18 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 Container(
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
                   ),
                   padding: const EdgeInsets.all(10),
                   child: TextFormField(
                     controller: _customPromptController,
                     maxLines: 9,
-                    style: const TextStyle(
+                    style: adminStyle(context, const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 12.5,
                       height: 1.45,
-                    ),
+                    )),
                     decoration: const InputDecoration(
                       border: InputBorder.none,
                       isDense: true,
@@ -8507,7 +8450,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     return Container(
       decoration: BoxDecoration(
         color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isLinkedToInventory
               ? colorScheme.tertiaryFixedDim
@@ -8537,7 +8480,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   children: [
                     Text(
                       rule.ruleTitle,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.bold,
                         fontSize: 13.5,
                       ),
@@ -8552,15 +8496,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                           decoration: BoxDecoration(
                             color: badgeColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             typeLabel,
-                            style: TextStyle(
+                            style: adminStyle(context, TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.bold,
                               color: badgeColor,
-                            ),
+                            )),
                           ),
                         ),
                         if (rule.gameType != null && rule.gameType!.isNotEmpty)
@@ -8574,7 +8518,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                       : (rule.gameType == 'wheel'
                                           ? colorScheme.primaryContainer
                                           : colorScheme.secondaryContainer)),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -8605,17 +8549,17 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                           : (rule.gameType == 'wheel'
                                               ? 'عجلة الحظ'
                                               : 'اختر هديتك')),
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: rule.gameType == 'directGift'
-                                        ? colorScheme.onTertiaryContainer
-                                        : (rule.gameType == 'scratch'
-                                            ? colorScheme.onPrimaryContainer
+                                  style: adminStyle(context, TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: rule.gameType == 'directGift'
+                                          ? colorScheme.onTertiaryContainer
+                                          : (rule.gameType == 'scratch'
+                                                ? colorScheme.onPrimaryContainer
                                             : (rule.gameType == 'wheel'
                                                 ? colorScheme.onPrimaryContainer
                                                 : colorScheme.onSecondaryContainer)),
-                                  ),
+                                  )),
                                 ),
                               ],
                             ),
@@ -8625,15 +8569,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                             decoration: BoxDecoration(
                               color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               'حزمة كومبو (${rule.requiredBrands.join(' + ')})',
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.onPrimaryContainer,
-                              ),
+                              )),
                             ),
                           )
                         else if (rule.isSpendBased)
@@ -8641,15 +8585,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                             decoration: BoxDecoration(
                               color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               'شرط إنفاق (${rule.minSpend.toInt()} ج.م)',
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.onPrimaryContainer,
-                              ),
+                              )),
                             ),
                           )
                         else
@@ -8657,15 +8601,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                             decoration: BoxDecoration(
                               color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               'شرط كمية (${rule.minQuantity} قطعة)',
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.onPrimaryContainer,
-                              ),
+                              )),
                             ),
                           ),
                         if (rule.selectedBarcodes.isNotEmpty)
@@ -8673,15 +8617,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                             decoration: BoxDecoration(
                               color: colorScheme.tertiaryContainer,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               '🏷️ ${rule.selectedBarcodes.length} باركود',
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.onTertiaryContainer,
-                              ),
+                              )),
                             ),
                           ),
                         Container(
@@ -8690,7 +8634,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             color: isLinkedToInventory
                                 ? colorScheme.tertiaryContainer
                                 : colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -8709,13 +8653,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 isLinkedToInventory
                                     ? strings.ruleLinkedBadge
                                     : strings.ruleUnlinkedBadge,
-                                style: TextStyle(
+                                style: adminStyle(context, TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.bold,
                                   color: isLinkedToInventory
                                       ? colorScheme.onTertiaryContainer
                                       : colorScheme.onSecondaryContainer,
-                                ),
+                                )),
                               ),
                             ],
                           ),
@@ -8745,7 +8689,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           const SizedBox(height: 8),
           Text(
             conditionSummary,
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: colorScheme.onSurface,
@@ -8755,12 +8700,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             const SizedBox(height: 8),
             InkWell(
               onTap: () => _showSelectedProductsViewerDialog(rule),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: colorScheme.tertiaryContainer.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: colorScheme.tertiaryFixedDim),
                 ),
                 child: Row(
@@ -8770,7 +8715,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     Expanded(
                       child: Text(
                         'قائمة الأصناف والباركودات المربوطة بهذا الشرط ($linkedItemsCount صنف) — انقر للاستعراض والبحث',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onTertiaryContainer,
@@ -8782,21 +8728,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: colorScheme.onTertiaryFixedVariant,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             'عرض القائمة',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 10.5,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: colorScheme.onPrimary,
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const Icon(Icons.open_in_new_rounded, size: 12, color: Colors.white),
+                          Icon(Icons.open_in_new_rounded, size: 12, color: colorScheme.onPrimary),
                         ],
                       ),
                     ),
@@ -8814,7 +8761,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               color: isLinkedToInventory
                   ? colorScheme.tertiaryContainer.withValues(alpha: 0.5)
                   : colorScheme.secondaryContainer.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: isLinkedToInventory
                     ? colorScheme.tertiaryFixedDim
@@ -8835,7 +8782,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     Expanded(
                       child: Text(
                         strings.linkedCompanyGiftLabel,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: isLinkedToInventory ? colorScheme.onTertiaryContainer : colorScheme.onSecondaryContainer,
@@ -8864,7 +8812,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 content: Text(
                                   'تم تفكيك المبلغ لكروت مشتريات تلقائياً: ${decomposed.map((d) => '${d.quantity} × ${CampaignWording.giftLabel(d.giftName)}').join(' + ')}',
                                 ),
-                                backgroundColor: colorScheme.onTertiaryFixedVariant,
                                 behavior: SnackBarBehavior.floating,
                               ),
                             );
@@ -8874,18 +8821,17 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 content: Text(
                                   'لم نتمكن من مطابقة فئات كروت المشتريات في المخزون بدقة مع $effectiveVoucherAmount ج.م',
                                 ),
-                                backgroundColor: colorScheme.onSecondaryFixedVariant,
                                 behavior: SnackBarBehavior.floating,
                               ),
                             );
                           }
                         },
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: colorScheme.primaryFixedDim),
                           ),
                           child: Row(
@@ -8895,11 +8841,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               const SizedBox(width: 4),
                               Text(
                                 '${strings.autoDecomposeLabel} (${effectiveVoucherAmount.toInt()} ج.م)',
-                                style: TextStyle(
+                                style: adminStyle(context, TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.onSecondaryContainer,
-                                ),
+                                )),
                               ),
                             ],
                           ),
@@ -8919,7 +8865,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       margin: const EdgeInsets.only(bottom: 6),
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: colorScheme.surface,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: colorScheme.tertiaryFixedDim),
                       ),
@@ -8939,13 +8885,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               children: [
                                 Text(
                                   CampaignWording.giftLabel(alloc.giftName),
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                  style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 if (alloc.isVoucher && alloc.unitValue > 0)
                                   Text(
                                     'فئة: ${alloc.unitValue.toInt()} ج.م × ${alloc.quantity} = ${alloc.totalMonetaryValue.toInt()} ج.م',
-                                    style: TextStyle(fontSize: 10, color: colorScheme.onSurfaceVariant),
+                                    style: adminStyle(context, TextStyle(fontSize: 10, color: colorScheme.onSurfaceVariant)),
                                   ),
                               ],
                             ),
@@ -8982,7 +8928,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Text(
                               '${alloc.quantity}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                              style: adminStyle(context, const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                             ),
                           ),
                           InkWell(
@@ -9045,17 +8991,17 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 : colorScheme.onSecondaryContainer,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            '${strings.totalCardsValueLabel} ${rule.totalVoucherValue.toInt()} ج.م '
-                            '${(rule.totalVoucherValue - effectiveVoucherAmount).abs() < 0.01 ? '(مطابقة تامة ومكتملة ✓)' : '(المطلوب: ${effectiveVoucherAmount.toInt()} ج.م)'}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                          Flexible(child: Text(
+                              '${strings.totalCardsValueLabel} ${rule.totalVoucherValue.toInt()} ج.م '
+                              '${(rule.totalVoucherValue - effectiveVoucherAmount).abs() < 0.01 ? '(مطابقة تامة ومكتملة ✓)' : '(المطلوب: ${effectiveVoucherAmount.toInt()} ج.م)'}',
+                            style: adminStyle(context, TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
                               color: (rule.totalVoucherValue - effectiveVoucherAmount).abs() < 0.01
                                   ? colorScheme.onTertiaryContainer
                                   : colorScheme.onSecondaryContainer,
-                            ),
-                          ),
+                            )),
+                          )),
                         ],
                       ),
                     ),
@@ -9071,33 +9017,23 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     rule.linkedGifts.isEmpty
                         ? strings.unlinkedGiftOption
                         : strings.addGiftToRule,
-                    style: TextStyle(
-                      fontSize: 11.5,
+                    style: adminStyle(context, TextStyle(
+                        fontSize: 11.5,
                       color: rule.linkedGifts.isEmpty
                           ? colorScheme.onSurfaceVariant
                           : colorScheme.onTertiaryContainer,
-                      fontWeight: rule.linkedGifts.isEmpty ? FontWeight.normal : FontWeight.bold,
-                    ),
+                        fontWeight: rule.linkedGifts.isEmpty ? FontWeight.normal : FontWeight.bold,
+                    )),
                   ),
                   decoration: InputDecoration(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: colorScheme.outlineVariant),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: colorScheme.outlineVariant),
-                    ),
                   ),
                   items: [
                     DropdownMenuItem<String?>(
                       value: null,
                       child: Text(
                         rule.linkedGifts.isEmpty ? strings.unlinkedGiftOption : strings.addGiftToRule,
-                        style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+                        style: adminStyle(context, TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant)),
                       ),
                     ),
                     ..._companyGifts.map((gift) {
@@ -9115,7 +9051,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             Expanded(
                               child: Text(
                                 CampaignWording.giftLabel(gift.giftName),
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5),
+                                style: adminStyle(context, const TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5)),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -9129,18 +9065,18 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 ),
                                 child: Text(
                                   gift.formattedUnitValue,
-                                  style: TextStyle(
+                                  style: adminStyle(context, TextStyle(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.bold,
                                     color: colorScheme.onSecondaryContainer,
-                                  ),
+                                  )),
                                 ),
                               ),
                             ],
                             const SizedBox(width: 4),
                             Text(
                               '(${gift.availableQuantity})',
-                              style: TextStyle(fontSize: 10, color: colorScheme.onSurfaceVariant),
+                              style: adminStyle(context, TextStyle(fontSize: 10, color: colorScheme.onSurfaceVariant)),
                             ),
                           ],
                         ),
@@ -9227,7 +9163,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   const SizedBox(width: 8),
                   Text(
                     chain.name,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.bold,
                       color: isAlreadyAdded ? colorScheme.onTertiaryFixedVariant : colorScheme.onSurface,
                     ),
@@ -9237,11 +9174,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                     decoration: BoxDecoration(
                       color: isAlreadyAdded ? colorScheme.tertiary.withValues(alpha: 0.15) : colorScheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       isAlreadyAdded ? 'مضافة بالحملة ✔️' : '${chain.branchesCount} فرع',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: isAlreadyAdded ? colorScheme.onTertiaryFixedVariant : colorScheme.onSecondaryContainer,
@@ -9269,13 +9207,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       backgroundColor: colorScheme.primaryContainer,
                       foregroundColor: colorScheme.onPrimaryContainer,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     onPressed: () => _openSmartBranchImporter(cleanChains),
                     icon: const Icon(Icons.auto_awesome_rounded, size: 20),
                     label: Text(
                       '✨ استيراد وتحديد الفروع بالذكاء الاصطناعي (لصق نص • ملف إكسيل • صورة / PDF)',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                   ),
                 ),
@@ -9292,7 +9229,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     key: ValueKey('retail_chain_add_dropdown_${_selectedRetailChainIds.length}_${cleanChains.length}'),
                     isExpanded: true,
                     initialValue: null,
-                    style: GoogleFonts.cairo(color: colorScheme.onSurface),
+                    style: adminText(context, color: colorScheme.onSurface),
                     decoration: _m3InputDecoration(
                       context: context,
                       labelText: 'إضافة سلسلة تجارية من النظام',
@@ -9336,10 +9273,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _showQuickAddChainDialog,
                       icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                      label: Text('+ تسجيل بالسيستم', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12)),
+                      label: Text('+ تسجيل بالسيستم', style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12)),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),
@@ -9366,7 +9302,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     Expanded(
                       child: Text(
                         'لم يتم تحديد سلسلة تجارية معينة بعد. يمكنك اختيار سلسلة أو أكثر من القائمة المنسدلة أعلاه، أو تركها فارغة لتكون الحملة عامة لجميع المتاجر.',
-                        style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                        style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                       ),
                     ),
                   ],
@@ -9375,7 +9311,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             ] else ...[
               Text(
                 'السلاسل والفروع المشمولة في هذه الحملة (${_selectedRetailChainIds.length} سلاسل • ${_isAllBranches ? 'جميع الفروع' : '${_selectedBranchIds.length} فرع مشمول'}):',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14, color: colorScheme.primary),
+                style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14, color: colorScheme.primary),
               ),
               const SizedBox(height: 10),
 
@@ -9397,13 +9333,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     color: colorScheme.surface,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -9415,7 +9344,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(Icons.store_mall_directory_rounded, size: 20, color: colorScheme.onPrimaryContainer),
                           ),
@@ -9426,11 +9355,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               children: [
                                 Text(
                                   chainName,
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 15),
                                 ),
                                 Text(
                                   '${chainBranches.length} فرع مسجل بالنظام',
-                                  style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                                  style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                                 ),
                               ],
                             ),
@@ -9466,45 +9395,44 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       const SizedBox(height: 12),
 
                       // Scope Switcher for this chain
-                      Row(
-                        children: [
-                          Icon(Icons.hub_rounded, size: 18, color: colorScheme.secondary),
-                          const SizedBox(width: 8),
-                          Text(
+                      Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.hub_rounded, size: 18, color: colorScheme.secondary),
+                              const SizedBox(width: 8),
+                          Flexible(child: Text(
                             'نطاق فروع $chainName:',
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Wrap(
-                              spacing: 8,
-                              children: [
-                                ChoiceChip(
-                                  label: Text('جميع فروع $chainName (${chainBranches.length})', style: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 12)),
-                                  selected: isChainAllBranches,
-                                  onSelected: (selected) {
-                                    if (selected) {
-                                      setState(() {
-                                        _chainIsAllBranchesMap[chainId] = true;
-                                        _chainSelectedBranchIdsMap[chainId] = {};
-                                        _chainSelectedBranchNamesMap[chainId] = {};
-                                      });
-                                    }
-                                  },
-                                ),
-                                ChoiceChip(
-                                  label: Text('تحديد فروع معينة (${selectedBranchNames.length})', style: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 12)),
-                                  selected: !isChainAllBranches,
-                                  onSelected: (selected) {
-                                    if (selected) {
-                                      setState(() {
-                                        _chainIsAllBranchesMap[chainId] = false;
-                                      });
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
+                            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
+                          )),
+                          ],),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              ChoiceChip(
+                                label: Text('جميع فروع $chainName (${chainBranches.length})', style: adminText(context, fontWeight: FontWeight.w600, fontSize: 12)),
+                                selected: isChainAllBranches,
+                                onSelected: (selected) {
+                                  if (selected) {
+                                    setState(() {
+                                      _chainIsAllBranchesMap[chainId] = true;
+                                      _chainSelectedBranchIdsMap[chainId] = {};
+                                      _chainSelectedBranchNamesMap[chainId] = {};
+                                    });
+                                  }
+                                },
+                              ),
+                              ChoiceChip(
+                                label: Text('تحديد فروع معينة (${selectedBranchNames.length})', style: adminText(context, fontWeight: FontWeight.w600, fontSize: 12)),
+                                selected: !isChainAllBranches,
+                                onSelected: (selected) {
+                                  if (selected) {
+                                    setState(() {
+                                      _chainIsAllBranchesMap[chainId] = false;
+                                    });
+                                  }
+                                },
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -9532,10 +9460,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text(
+                                      Flexible(child: Text(
                                         'اختر الفروع المشمولة لـ ($chainName):',
-                                        style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
-                                      ),
+                                        style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
+                                      )),
                                       const SizedBox(width: 8),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -9547,7 +9475,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         ),
                                         child: Text(
                                           '${selectedBranchIds.length} من ${chainBranches.length} فرع محدد',
-                                          style: GoogleFonts.cairo(
+                                          style: adminText(
+                                            context,
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
                                             color: selectedBranchIds.isNotEmpty
@@ -9572,7 +9501,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                             });
                                           },
                                           icon: const Icon(Icons.select_all_rounded, size: 16),
-                                          label: Text('تحديد الكل (${chainBranches.length})', style: GoogleFonts.cairo(fontSize: 12)),
+                                          label: Text('تحديد الكل (${chainBranches.length})', style: adminText(context, fontSize: 12)),
                                           style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
                                         ),
                                         TextButton.icon(
@@ -9583,14 +9512,14 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                             });
                                           },
                                           icon: const Icon(Icons.deselect_rounded, size: 16),
-                                          label: Text('إلغاء التحديد', style: GoogleFonts.cairo(fontSize: 12)),
+                                          label: Text('إلغاء التحديد', style: adminText(context, fontSize: 12)),
                                           style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
                                         ),
                                       ],
                                       OutlinedButton.icon(
                                         onPressed: () => _showQuickAddBranchDialog(chainId, chainName),
                                         icon: const Icon(Icons.add_location_alt_rounded, size: 15),
-                                        label: Text('+ فرع جديد', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
+                                        label: Text('+ فرع جديد', style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold)),
                                         style: OutlinedButton.styleFrom(
                                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                         ),
@@ -9612,12 +9541,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         const SizedBox(height: 8),
                                         Text(
                                           'لا توجد فروع مسجلة لهذه السلسلة حتى الآن',
-                                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
                                           'اضغط على زر "+ فرع جديد" أعلاه لإضافة أول فرع بسهولة.',
-                                          style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                                          style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                                         ),
                                       ],
                                     ),
@@ -9630,10 +9559,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 TextField(
                                   controller: _getBranchSearchController(chainId),
                                   onChanged: (_) => setState(() {}),
-                                  style: GoogleFonts.cairo(fontSize: 13),
+                                  style: adminText(context, fontSize: 13),
                                   decoration: InputDecoration(
                                     hintText: 'بحث سريع بالاسم أو المنطقة (مثال: ابو يوسف، سموحة، بدر، دمنهور، المحلة...)...',
-                                    hintStyle: GoogleFonts.cairo(
+                                    hintStyle: adminText(
+                                      context,
                                       fontSize: 12,
                                       color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                                     ),
@@ -9650,20 +9580,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                         : null,
                                     isDense: true,
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                    filled: true,
-                                    fillColor: colorScheme.surface,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
-                                    ),
                                   ),
                                 ),
 
@@ -9722,7 +9638,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                                 ChoiceChip(
                                                   label: Text(
                                                     'جميع المحافظات (${chainBranches.length})',
-                                                    style: GoogleFonts.cairo(
+                                                    style: adminText(
+                                                      context,
                                                       fontSize: 11,
                                                       fontWeight: (activeGovFilter == null || activeGovFilter == 'all')
                                                           ? FontWeight.bold
@@ -9755,7 +9672,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                                       ),
                                                       label: Text(
                                                         '$gov ($count)',
-                                                        style: GoogleFonts.cairo(
+                                                        style: adminText(
+                                                          context,
                                                           fontSize: 11,
                                                           fontWeight: isGovSelected ? FontWeight.bold : FontWeight.w500,
                                                         ),
@@ -9795,7 +9713,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                                   searchQuery.isNotEmpty
                                                       ? 'لم يتم العثور على أي فرع يطابق "$searchQuery"'
                                                       : 'لا توجد فروع في هذا القسم',
-                                                  style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                                  style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                                                   textAlign: TextAlign.center,
                                                 ),
                                                 if (searchQuery.isNotEmpty || (activeGovFilter != null && activeGovFilter != 'all')) ...[
@@ -9807,7 +9725,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                                       setState(() {});
                                                     },
                                                     icon: const Icon(Icons.refresh_rounded, size: 16),
-                                                    label: Text('إعادة ضبط البحث والفلاتر', style: GoogleFonts.cairo(fontSize: 12)),
+                                                    label: Text('إعادة ضبط البحث والفلاتر', style: adminText(context, fontSize: 12)),
                                                   ),
                                                 ],
                                               ],
@@ -9845,55 +9763,60 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                                 children: [
                                                   // Governorate Header
                                                   Container(
+                                                    width: double.infinity,
                                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                                     decoration: BoxDecoration(
                                                       color: govColor.withValues(alpha: 0.07),
                                                       borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
                                                     ),
-                                                    child: Row(
-                                                      children: [
-                                                        Container(
-                                                          padding: const EdgeInsets.all(4),
+                                                    child: Wrap(
+alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [Row(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            Container(
+                                                              padding: const EdgeInsets.all(4),
                                                           decoration: BoxDecoration(
                                                             color: govColor.withValues(alpha: 0.15),
-                                                            borderRadius: BorderRadius.circular(6),
+                                                            borderRadius: BorderRadius.circular(8),
                                                           ),
-                                                          child: Icon(govIcon, size: 16, color: govColor),
-                                                        ),
-                                                        const SizedBox(width: 8),
-                                                        Text(
-                                                          gov,
-                                                          style: GoogleFonts.cairo(
+                                                              child: Icon(govIcon, size: 16, color: govColor),
+                                                            ),
+                                                            const SizedBox(width: 8),
+                                                        Flexible(child: Text(
+                                                                gov,
+                                                          style: adminText(
+                                                            context,
                                                             fontWeight: FontWeight.bold,
                                                             fontSize: 13,
                                                             color: colorScheme.onSurface,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(width: 8),
-                                                        Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
-                                                          decoration: BoxDecoration(
-                                                            color: isAllGovSelected
-                                                                ? colorScheme.primary
+                                                              ),
+                                                        )),
+                                                            const SizedBox(width: 8),
+                                                            Container(
+                                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                                                              decoration: BoxDecoration(
+                                                                color: isAllGovSelected
+                                                                    ? colorScheme.primary
                                                                 : (selectedInGovCount > 0
                                                                     ? govColor.withValues(alpha: 0.2)
                                                                     : colorScheme.surfaceContainerHighest),
-                                                            borderRadius: BorderRadius.circular(10),
-                                                          ),
-                                                          child: Text(
-                                                            '$selectedInGovCount من ${govBranches.length} مشمول',
-                                                            style: GoogleFonts.cairo(
-                                                              fontSize: 10.5,
-                                                              fontWeight: FontWeight.bold,
+                                                                borderRadius: BorderRadius.circular(12),
+                                                              ),
+                                                              child: Text(
+                                                                '$selectedInGovCount من ${govBranches.length} مشمول',
+                                                                style: adminText(
+                                                                  context,
+                                                                  fontSize: 10.5,
+                                                                  fontWeight: FontWeight.bold,
                                                               color: isAllGovSelected
                                                                   ? colorScheme.onPrimary
                                                                   : (selectedInGovCount > 0
                                                                       ? govColor
                                                                       : colorScheme.onSurfaceVariant),
+                                                                ),
+                                                              ),
                                                             ),
-                                                          ),
-                                                        ),
-                                                        const Spacer(),
+                                                        ],),
                                                         TextButton.icon(
                                                           onPressed: () {
                                                             setState(() {
@@ -9921,7 +9844,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                                           ),
                                                           label: Text(
                                                             isAllGovSelected ? 'إلغاء فروع المحافظة' : 'تحديد كل فروع المحافظة',
-                                                            style: GoogleFonts.cairo(
+                                                            style: adminText(
+                                                              context,
                                                               fontSize: 11,
                                                               fontWeight: FontWeight.bold,
                                                               color: govColor,
@@ -9952,7 +9876,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                                             branch.city.isNotEmpty
                                                                 ? '${branch.branchName} (${branch.city})'
                                                                 : branch.branchName,
-                                                            style: GoogleFonts.cairo(
+                                                            style: adminText(
+                                                              context,
                                                               fontSize: 12,
                                                               fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                                                             ),
@@ -10267,7 +10192,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         ),
         child: Text(
           'باقي $left من $total',
-          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
+          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
         ),
       ),
       children: [
@@ -10277,22 +10202,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             key: const ValueKey('edit_campaign_open_balances'),
             onPressed: edited.companySlug.isEmpty
                 ? null
-                : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => BranchStockBalancesScreen(
+                : () => Navigator.of(context).push(adminRoute<void>(
+                      (_) => BranchStockBalancesScreen(
                         lockedCompanySlug: edited.companySlug,
                         lockedCompanyName: edited.targetCompany,
                         initialEventId: edited.id,
                       ),
                     )),
             icon: const Icon(Icons.inventory_2_outlined, size: 18),
-            label: Text('افتح شاشة الأرصدة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            label: Text('افتح شاشة الأرصدة', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
         ),
         const SizedBox(height: 12),
         if (rows.isEmpty)
           Text(
             'الحملة لسه ما لهاش أرصدة. بعد الحفظ، ادخل رصيد كل فرع من شاشة الأرصدة.',
-            style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+            style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
           )
         else
           for (final p in rows)
@@ -10303,12 +10228,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   Expanded(
                     child: Text(
                       '${p.branchName.trim().isEmpty ? 'كل الفروع' : p.branchName} • ${p.name}',
-                      style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurface),
+                      style: adminText(context, fontSize: 13, color: colorScheme.onSurface),
                     ),
                   ),
                   Text(
                     'باقي ${p.remainingQuantity} من ${p.allocatedQuantity}',
-                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                    style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.primary),
                   ),
                 ],
               ),
@@ -10363,7 +10288,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               ),
               child: Text(
                 '${_selectedBranchIds.length} فروع مشمولة',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                   color: colorScheme.onSecondaryContainer,
@@ -10380,7 +10306,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             ),
             child: Text(
               '$totalAllocatedUnits وحدة مخصصة',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
                 color: totalAllocatedUnits > 0 ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
@@ -10395,7 +10322,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
@@ -10404,7 +10331,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 Expanded(
                   child: Text(
                     'لا توجد هدايا مسجلة لهذه الشركة. قم أولاً بإضافة الهدايا من شاشة "هدايا الشركات" في القائمة الجانبية.',
-                    style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                    style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                   ),
                 ),
               ],
@@ -10417,50 +10344,57 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  // The buttons go under the text when both do not fit.
+                  OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    overflowSpacing: 8,
+                    overflowAlignment: OverflowBarAlignment.start,
                     children: [
-                      Icon(Icons.storefront_rounded, size: 18, color: colorScheme.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        'اضغط على الفرع لضبط حصته من الهدايا (إجمالي الفروع: ${_selectedBranchIds.length} فرع):',
-                        style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
-                      ),
-                      const Spacer(),
-                      if (_selectedBranchIds.length > 1) ...[
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.storefront_rounded, size: 18, color: colorScheme.primary),
+                        const SizedBox(width: 8),
+                        Flexible(child: Text(
+                          'اضغط على الفرع لضبط حصته من الهدايا (إجمالي الفروع: ${_selectedBranchIds.length} فرع):',
+                          style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
+                        )),
+                      ]),
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (_selectedBranchIds.length > 1) ...[
+                          Tooltip(
+                            message: 'توزيع المخزون المتاح بالتساوي على الفروع المحددة',
+                            child: OutlinedButton.icon(
+                              onPressed: _distributeEvenlyAcrossBranches,
+                              icon: const Icon(Icons.balance_rounded, size: 14),
+                              label: Text('توزيع متساوٍ', style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold)),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         Tooltip(
-                          message: 'توزيع المخزون المتاح بالتساوي على الفروع المحددة',
-                          child: OutlinedButton.icon(
-                            onPressed: _distributeEvenlyAcrossBranches,
-                            icon: const Icon(Icons.balance_rounded, size: 14),
-                            label: Text('توزيع متساوٍ', style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold)),
-                            style: OutlinedButton.styleFrom(
+                          message: 'تصفير هدايا الفرع الحالي',
+                          child: TextButton.icon(
+                            onPressed: () => _clearBranchAllocations(activeBranchId),
+                            icon: Icon(Icons.clear_rounded, size: 14, color: colorScheme.error),
+                            label: Text('تصفير الفرع', style: adminText(context, fontSize: 11, color: colorScheme.error)),
+                            style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                      ],
-                      Tooltip(
-                        message: 'تصفير هدايا الفرع الحالي',
-                        child: TextButton.icon(
-                          onPressed: () => _clearBranchAllocations(activeBranchId),
-                          icon: Icon(Icons.clear_rounded, size: 14, color: colorScheme.error),
-                          label: Text('تصفير الفرع', style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.error)),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                        ),
-                      ),
+                      ]),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -10486,7 +10420,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         ),
                         label: Text(
                           branchAllocUnits > 0 ? '$bName ($branchAllocUnits)' : bName,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                           ),
@@ -10519,17 +10454,17 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 Expanded(
                   child: RichText(
                     text: TextSpan(
-                      style: GoogleFonts.cairo(color: colorScheme.onSurface, fontSize: 13),
+                      style: adminText(context, color: colorScheme.onSurface, fontSize: 13),
                       children: [
                         const TextSpan(text: 'الفرع النشط للتخصيص: '),
                         TextSpan(
                           text: activeBranchName,
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: colorScheme.primary),
+                          style: adminText(context, fontWeight: FontWeight.bold, color: colorScheme.primary),
                         ),
                         if (!_isAllBranches && _selectedBranchIds.length > 1) ...[
                           TextSpan(
                             text: ' (فرع ${_selectedBranchIds.indexOf(activeBranchId) + 1} من ${_selectedBranchIds.length})',
-                            style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+                            style: adminText(context, fontSize: 11, color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
                           ),
                         ],
                       ],
@@ -10545,7 +10480,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   ),
                   child: Text(
                     'حصة هذا الفرع: ${_getBranchAllocatedUnits(activeBranchId)} وحدة',
-                    style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                    style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.primary),
                   ),
                 ),
               ],
@@ -10570,7 +10505,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 color: isAllocated
                     ? colorScheme.primaryContainer.withValues(alpha: 0.25)
                     : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isAllocated
                       ? colorScheme.primary.withValues(alpha: 0.4)
@@ -10585,7 +10520,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       color: isAllocated
                           ? colorScheme.primaryContainer
                           : colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
                       gift.isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
@@ -10603,7 +10538,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             Flexible(
                               child: Text(
                                 CampaignWording.giftLabel(gift.giftName),
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
                                   color: colorScheme.onSurface,
@@ -10617,11 +10553,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                 decoration: BoxDecoration(
                                   color: colorScheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
                                   '💳 ${gift.formattedUnitValue}',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.bold,
                                     color: colorScheme.onPrimaryContainer,
@@ -10639,7 +10576,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               gift.isVoucher 
                                   ? 'رصيد الشركة: ${gift.totalQuantity} كارت (${gift.totalMonetaryValue.toInt()} ج.م)'
                                   : 'إجمالي رصيد الشركة: ${gift.totalQuantity}',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11,
                                 color: colorScheme.onSurfaceVariant,
                               ),
@@ -10647,7 +10585,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             if (gift.allocatedInOtherCampaigns > 0)
                               Text(
                                 '• مخصص بحملات أخرى: ${gift.allocatedInOtherCampaigns}',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 11,
                                   color: colorScheme.onSecondaryFixedVariant,
                                   fontWeight: FontWeight.w600,
@@ -10656,7 +10595,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             if (!_isAllBranches && _selectedBranchIds.length > 1 && allocatedInOthers > 0)
                               Text(
                                 '• مخصص لفروع أخرى: $allocatedInOthers',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 11,
                                   color: colorScheme.error,
                                   fontWeight: FontWeight.w600,
@@ -10666,7 +10606,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               gift.isVoucher
                                   ? '• المتبقي المتاح: ${remainingInCampaign > 0 ? remainingInCampaign : 0} كارت (${((remainingInCampaign > 0 ? remainingInCampaign : 0) * gift.unitValue).toInt()} ج.م)'
                                   : '• المتبقي المتاح للتخصيص: ${remainingInCampaign > 0 ? remainingInCampaign : 0}',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                                 color: remainingInCampaign > 0
@@ -10709,24 +10650,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           keyboardType: TextInputType.number,
                           inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 14, fontWeight: FontWeight.bold),
                           decoration: InputDecoration(
                             hintText: '0',
-                            hintStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
-                            filled: true,
-                            fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide(color: colorScheme.outlineVariant),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide(color: colorScheme.outlineVariant),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
-                            ),
+                            hintStyle: adminText(context, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                             isDense: true,
                           ),
@@ -10767,7 +10694,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
               ),
               child: Column(
@@ -10779,7 +10706,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       const SizedBox(width: 8),
                       Text(
                         'ملخص توزيع الهدايا عبر الفروع المختارة (${_selectedBranchIds.length} فرع):',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                        style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                     ],
                   ),
@@ -10810,12 +10737,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           Icon(Icons.arrow_left_rounded, size: 18, color: colorScheme.primary),
                           Text(
                             '$bName: ',
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12),
+                            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12),
                           ),
                           Expanded(
                             child: Text(
                               allocatedGiftsText.isNotEmpty ? allocatedGiftsText : 'لم يتم تخصيص هدايا بعد',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 12,
                                 color: allocatedGiftsText.isNotEmpty ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
                               ),
@@ -10825,11 +10753,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                             decoration: BoxDecoration(
                               color: bUnits > 0 ? colorScheme.primaryContainer : colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               '$bUnits وحدة',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                                 color: bUnits > 0 ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
@@ -10845,7 +10774,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   const SizedBox(height: 8),
                   Text(
                     'رصيد هدايا الشركة المستهلك عبر كل الفروع:',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.primary),
+                    style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: colorScheme.primary),
                   ),
                   const SizedBox(height: 6),
                   Wrap(
@@ -10869,11 +10798,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             const SizedBox(width: 6),
                             Text(
                               '${CampaignWording.giftLabel(gift.giftName)}: ',
-                              style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                             ),
                             Text(
                               'مخصص $totalAllocated من ${gift.availableQuantity} (المتبقي: $remaining)',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                                 color: remaining > 0 ? colorScheme.onTertiaryFixedVariant : colorScheme.error,

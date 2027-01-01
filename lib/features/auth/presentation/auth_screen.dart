@@ -105,13 +105,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           SnackBar(
             content: Row(
               children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+                Icon(Icons.error_outline_rounded,
+                    color: Theme.of(context).colorScheme.onError, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     errorMsg,
                     style: GoogleFonts.cairo(
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.onError,
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
                     ),
@@ -694,9 +695,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      color: isDarkMode
-          ? colorScheme.surfaceContainer
-          : colorScheme.surfaceContainerLowest,
+      color: colorScheme.surface,
       child: Center(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
@@ -893,13 +892,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           onPressed: _isLoading ? null : () => _login(strings),
                           style: FilledButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 15),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                           child: _isLoading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   height: 22,
                                   width: 22,
-                                  child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                                  child: CircularProgressIndicator(strokeWidth: 2.2, color: colorScheme.onPrimary),
                                 )
                               : Text(
                                   strings.authSignInBtn,

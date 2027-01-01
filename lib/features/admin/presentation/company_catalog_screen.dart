@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_products_service.dart';
@@ -24,6 +23,8 @@ import 'widgets/portal_credentials_dialog.dart';
 import '../domain/company_model.dart';
 import '../../../core/utils/confirmed_write.dart';
 import '../../../core/widgets/unconfirmed_write_snack.dart';
+import '../../../core/theme/admin_look.dart';
+import 'package:al_mraay/features/admin/presentation/widgets/admin_page_header.dart';
 
 enum CatalogInputMode {
   manual,
@@ -39,7 +40,7 @@ class CompanyCatalogScreen extends ConsumerStatefulWidget {
 }
 
 class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   // Card 1: Registration Form
   final _regFormKey = GlobalKey<FormState>();
@@ -146,20 +147,20 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
       final proceed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             children: [
               Icon(Icons.warning_amber_rounded, color: colorScheme.secondary, size: 28),
               const SizedBox(width: 10),
               Text(
                 'كود الشركة مسجل مسبقاً',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+                style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ],
           ),
           content: Text(
             'الكود الرقمي ($companyCode) مسجل مسبقاً في النظام باسم:\n"${existing.name}"\n\nهل ترغب في تعديل بيانات هذه الشركة أم اختيار كود رقمي آخر؟',
-            style: GoogleFonts.cairo(fontSize: 14),
+            style: adminText(context, fontSize: 14),
           ),
           actions: [
             TextButton(
@@ -214,16 +215,14 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
           SnackBar(
             content: Row(
               children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                Icon(Icons.check_circle_rounded, color: adminColors(context).onInverseSurface, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text('تم تسجيل وتكويد شركة ($companyName) برقم ($companyCode) بنجاح! تم تحديدها تلقائياً بالأسفل.'),
                 ),
               ],
             ),
-            backgroundColor: colorScheme.onTertiaryFixedVariant,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         );
       }
@@ -242,9 +241,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
         messenger.showSnackBar(
           SnackBar(
             content: Text(AppErrorHandler.getFriendlyMessage(e, defaultMessage: 'حدث خطأ أثناء تسجيل وتكويد الشركة')),
-            backgroundColor: Theme.of(context).colorScheme.error,
+            backgroundColor: adminColors(context).error,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         );
       }
@@ -419,11 +417,11 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
-        final colorScheme = Theme.of(ctx).colorScheme;
+        final colorScheme = adminColors(ctx);
         return PopScope(
           canPop: false,
           child: AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             backgroundColor: colorScheme.surfaceContainerHigh,
             content: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -441,7 +439,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   const SizedBox(height: 20),
                   Text(
                     'جاري التحليل الذكي بالـ AI...',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurface,
@@ -451,7 +450,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   Text(
                     'يتم الآن فك شفرة ملف "$fileName" واستكشاف أعمدة الأسماء، الباركودات، والمجموعات تلقائياً عبر Gemini AI.',
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 13,
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -735,7 +735,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
   Future<void> _showEditCompanyDialog(CompanyModel company) async {
     final nameCtrl = TextEditingController(text: company.name);
     final codeCtrl = TextEditingController(text: company.slug);
-    final errorColor = Theme.of(context).colorScheme.error;
+    final errorColor = adminColors(context).error;
     bool isUpdating = false;
 
     await showDialog(
@@ -743,12 +743,12 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
       builder: (dialogCtx) => StatefulBuilder(
         builder: (dialogContentCtx, setDialogState) {
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             title: Row(
               children: [
                 Icon(Icons.edit_note_rounded, color: colorScheme.primary, size: 26),
                 const SizedBox(width: 8),
-                Text('تعديل بيانات الشركة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text('تعديل بيانات الشركة', style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16)),
               ],
             ),
             content: SingleChildScrollView(
@@ -758,7 +758,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 children: [
                   Text(
                     'يمكنك تعديل اسم الشركة أو كودها الرقمي، وسيتم تحديث كافة المنتجات والباركودات التابعة لها تلقائياً:',
-                    style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                    style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -893,7 +893,6 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                             messenger.showSnackBar(
                               SnackBar(
                                 content: Text('تم تعديل بيانات شركة "$newName" بنجاح!'),
-                                backgroundColor: colorScheme.onTertiaryFixedVariant,
                               ),
                             );
                           }
@@ -913,7 +912,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Text('حفظ التعديلات'),
               ),
@@ -928,10 +927,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('حذف الشركة "$name"؟', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        title: Text('حذف الشركة "$name"؟', style: adminText(context, fontWeight: FontWeight.bold)),
         content: Text(
           'هل أنت متأكد من حذف هذه الشركة وجميع المنتجات المرتبطة بها نهائياً من قاعدة البيانات؟',
-          style: GoogleFonts.cairo(),
+          style: adminText(context),
         ),
         actions: [
           TextButton(
@@ -981,7 +980,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
         messenger.showSnackBar(
           SnackBar(
             content: Text(AppErrorHandler.getFriendlyMessage(e, defaultMessage: 'حدث خطأ أثناء حذف الشركة')),
-            backgroundColor: Theme.of(context).colorScheme.error,
+            backgroundColor: adminColors(context).error,
           ),
         );
       }
@@ -993,26 +992,25 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         icon: Icon(Icons.delete_sweep_rounded, color: colorScheme.error, size: 44),
-        title: Text('مسح كافة منتجات "$name"؟', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 17)),
+        title: Text('مسح كافة منتجات "$name"؟', style: adminText(context, fontWeight: FontWeight.bold, fontSize: 17)),
         content: Text(
           'هل أنت متأكد من حذف كافة المنتجات والأصناف المسجلة لشركة "$name" من قاعدة البيانات دفعة واحدة؟\n\nستتمكن بعد ذلك من إعادة رفع أو إدخال المنتجات والباركودات بشكل صحيح من ملف الإكسيل دون تكرار.\n(ملاحظة: لن يتم حذف الشركة نفسها، بل المنتجات فقط).',
-          style: GoogleFonts.cairo(fontSize: 13, height: 1.5),
+          style: adminText(context, fontSize: 13, height: 1.5),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('إلغاء', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            child: Text('إلغاء', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
           FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: colorScheme.onErrorContainer,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
             icon: const Icon(Icons.delete_sweep_rounded, size: 18),
-            label: Text('نعم، مسح كافة المنتجات الآن', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            label: Text('نعم، مسح كافة المنتجات الآن', style: adminText(context, fontWeight: FontWeight.bold)),
             onPressed: () => Navigator.pop(ctx, true),
           ),
         ],
@@ -1028,7 +1026,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
       builder: (ctx) => PopScope(
         canPop: false,
         child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           content: Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
             child: Column(
@@ -1038,7 +1036,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 const SizedBox(height: 16),
                 Text(
                   'جاري مسح كافة منتجات "$name" من الـ Firebase...',
-                  style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                  style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -1084,26 +1082,24 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         icon: Icon(Icons.cleaning_services_rounded, color: colorScheme.tertiary, size: 40),
-        title: Text('تدقيق وفحص التكرار لشركة "${company.name}"', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16)),
+        title: Text('تدقيق وفحص التكرار لشركة "${company.name}"', style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16)),
         content: Text(
           'سيقوم النظام الآن بفحص وتدقيق كافة الأصناف والباركودات المسجلة لشركة "${company.name}"، والتأكد من عدم وجود أي أصناف مكررة، وحذف أي سجلات زائدة وتصحيح العداد بدقة.\n\nهل ترغب في بدء الفحص الآن؟',
-          style: GoogleFonts.cairo(fontSize: 13, height: 1.5),
+          style: adminText(context, fontSize: 13, height: 1.5),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('إلغاء', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            child: Text('إلغاء', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
           FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: colorScheme.onTertiaryFixedVariant,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
             icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
-            label: Text('بدء التدقيق ومنع التكرار', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            label: Text('بدء التدقيق ومنع التكرار', style: adminText(context, fontWeight: FontWeight.bold)),
             onPressed: () => Navigator.pop(ctx, true),
           ),
         ],
@@ -1150,8 +1146,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final firestore = ref.watch(firestoreProvider);
     final strings = AppStrings.of(ref);
 
@@ -1163,40 +1158,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Page Header
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(Icons.qr_code_scanner_rounded, color: colorScheme.onPrimaryContainer, size: 26),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        strings.catalogTitle,
-                        style: GoogleFonts.cairo(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 20,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                      Text(
-                        strings.catalogSubtitle,
-                        style: GoogleFonts.cairo(
-                          fontSize: 13,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            AdminPageHeader(
+              title: strings.catalogTitle,
+              subtitle: strings.catalogSubtitle,
             ),
             const SizedBox(height: 20),
 
@@ -1246,14 +1210,15 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(Icons.domain_add_rounded, color: colorScheme.onPrimaryContainer, size: 20),
               ),
               const SizedBox(width: 10),
               Text(
                 'تسجيل شركة',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                   color: colorScheme.onSurface,
@@ -1384,12 +1349,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
     }).toList();
 
     return Card(
-      elevation: 1,
+      margin: EdgeInsets.zero,
+      elevation: 0,
       color: colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -1412,14 +1375,15 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(Icons.inventory_2_rounded, color: colorScheme.onPrimaryContainer, size: 20),
                 ),
                 const SizedBox(width: 10),
                 Text(
                   'إضافة منتجات شركة',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
                     color: colorScheme.onSurface,
@@ -1430,13 +1394,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
             const SizedBox(height: 16),
 
             // Dropdown & Search for selecting company
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1446,7 +1405,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       const SizedBox(width: 8),
                       Text(
                         'تحديد الشركة',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                        style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                     ],
                   ),
@@ -1465,10 +1424,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                             DropdownButtonFormField<String>(
                               key: ValueKey('catalog_company_drop_narrow_${effectiveSlug}_${filteredCompanies.length}'),
                               initialValue: effectiveSlug,
+                              isExpanded: true,
                               decoration: InputDecoration(
                                 prefixIcon: const Icon(Icons.arrow_drop_down_circle_outlined),
-                                filled: true,
-                                fillColor: colorScheme.surface,
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                               ),
                               items: filteredCompanies.map((c) {
@@ -1476,7 +1434,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                   value: c.slug,
                                   child: Text(
                                     '🏢 ${c.name} (${c.slug}) - ${c.productsCount} منتج',
-                                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 13),
+                                    style: adminText(context, fontWeight: FontWeight.w600, fontSize: 13),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 );
                               }).toList(),
@@ -1488,7 +1448,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                               },
                               hint: Text(
                                 'اختر الشركة',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 12,
                                   color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                                 ),
@@ -1500,7 +1461,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                               controller: _companySearchController,
                               decoration: InputDecoration(
                                 hintText: 'بحث بالكود أو الاسم...',
-                                hintStyle: GoogleFonts.cairo(
+                                hintStyle: adminText(
+                                  context,
                                   fontSize: 12,
                                   color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
                                 ),
@@ -1514,8 +1476,6 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                         },
                                       )
                                     : null,
-                                filled: true,
-                                fillColor: colorScheme.surface,
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                               ),
                               onChanged: (val) {
@@ -1541,10 +1501,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                             child: DropdownButtonFormField<String>(
                               key: ValueKey('catalog_company_drop_wide_${effectiveSlug}_${filteredCompanies.length}'),
                               initialValue: effectiveSlug,
+                              isExpanded: true,
                               decoration: InputDecoration(
                                 prefixIcon: const Icon(Icons.arrow_drop_down_circle_outlined),
-                                filled: true,
-                                fillColor: colorScheme.surface,
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                               ),
                               items: filteredCompanies.map((c) {
@@ -1552,7 +1511,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                   value: c.slug,
                                   child: Text(
                                     '🏢 ${c.name} (${c.slug}) - ${c.productsCount} منتج',
-                                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 13),
+                                    style: adminText(context, fontWeight: FontWeight.w600, fontSize: 13),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 );
                               }).toList(),
@@ -1564,7 +1525,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                               },
                               hint: Text(
                                 'اختر الشركة',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 12,
                                   color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                                 ),
@@ -1578,7 +1540,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                               controller: _companySearchController,
                               decoration: InputDecoration(
                                 hintText: 'بحث بالكود أو الاسم...',
-                                hintStyle: GoogleFonts.cairo(
+                                hintStyle: adminText(
+                                  context,
                                   fontSize: 12,
                                   color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
                                 ),
@@ -1592,8 +1555,6 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                         },
                                       )
                                     : null,
-                                filled: true,
-                                fillColor: colorScheme.surface,
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                               ),
                               onChanged: (val) {
@@ -1668,13 +1629,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
   }
 
   Widget _buildManualEntryWorkspace(ColorScheme colorScheme, CompanyModel? currentCompany) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1745,7 +1701,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
               icon: const Icon(Icons.add_circle_outline_rounded),
               label: Text(
                 'إضافة لقائمة المعاينة',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -1762,7 +1718,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colorScheme.primary.withValues(alpha: 0.2)),
       ),
       child: Column(
@@ -1772,16 +1728,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  colorScheme.primaryContainer.withValues(alpha: 0.6),
-                  colorScheme.surfaceContainerLow,
-                ],
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-              ),
+              color: colorScheme.surfaceContainer,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
             ),
             child: Row(
               children: [
@@ -1791,7 +1739,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     color: colorScheme.primary,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 22),
+                  child: Icon(Icons.auto_awesome_rounded, color: colorScheme.onPrimary, size: 22),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -1800,7 +1748,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     children: [
                       Text(
                         'المعالج الذكي لملفات Excel و CSV بالذكاء الاصطناعي',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
                           color: colorScheme.onSurface,
@@ -1809,7 +1758,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       const SizedBox(height: 2),
                       Text(
                         'ارفع أي شيت إكسيل للشركة مهما كان ترتيب أو أسماء الأعمدة؛ سيقوم Gemini AI باكتشاف أسماء الأصناف، الباركودات، المجموعات، والأحجام تلقائياً.',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 12,
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -1840,11 +1790,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 icon: const Icon(Icons.auto_awesome_rounded, size: 20),
                 label: Text(
                   _isAiAnalyzing ? 'جاري التحليل بالـ AI...' : 'تحليل واستيراد ملف Excel / CSV بالـ AI',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
               ),
               OutlinedButton.icon(
@@ -1852,11 +1801,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 icon: const Icon(Icons.copy_rounded, size: 18),
                 label: Text(
                   'نسخ نموذج CSV تجريبي',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                  style: adminText(context, fontWeight: FontWeight.w600),
                 ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
               ),
             ],
@@ -1907,7 +1855,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
               currentCompany != null
                   ? 'أنت تستعرض الآن منتجات شركة (${currentCompany.name} - كود: ${currentCompany.slug}). يظهر أدناه كافة المنتجات المسجلة في السحابة.'
                   : 'يرجى اختيار شركة لاستعراض منتجاتها المسجلة.',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurface,
@@ -1924,12 +1873,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
     final activeCountry = ref.watch(activeCountryProvider);
 
     return Card(
-      elevation: 2,
-      color: colorScheme.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.3)),
-      ),
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -1947,7 +1894,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 Expanded(
                   child: Text(
                     'قائمة المنتجات الجاهزة للحفظ لـ ($companyName) - (${_stagedProducts.length} منتج)',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurface,
@@ -1982,7 +1930,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     Expanded(
                       child: Text(
                         _aiDetectionSummary,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.onPrimaryContainer,
@@ -2001,7 +1950,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
               constraints: const BoxConstraints(maxHeight: 240),
               decoration: BoxDecoration(
                 border: Border.all(color: colorScheme.outlineVariant),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 color: colorScheme.surface,
               ),
               child: ListView.separated(
@@ -2023,7 +1972,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       backgroundColor: colorScheme.primaryContainer,
                       child: Text(
                         '${index + 1}',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onPrimaryContainer,
@@ -2032,7 +1982,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     ),
                     title: Text(
                       pName,
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     subtitle: Wrap(
                       spacing: 6,
@@ -2043,7 +1993,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
                             color: colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -2052,7 +2002,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                               const SizedBox(width: 4),
                               Text(
                                 pBarcode.isNotEmpty ? pBarcode : 'بدون باركود',
-                                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w600),
+                                style: adminText(context, fontSize: 11, fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
@@ -2062,12 +2012,12 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: colorScheme.primary.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
                             ),
                             child: Text(
                               'الفئة: $pCategory',
-                              style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onPrimaryFixedVariant),
+                              style: adminText(context, fontSize: 11, color: colorScheme.onPrimaryFixedVariant),
                             ),
                           ),
                         if (pUnitSize.isNotEmpty)
@@ -2075,12 +2025,12 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: colorScheme.primary.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
                             ),
                             child: Text(
                               'الحجم: $pUnitSize',
-                              style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onPrimaryFixedVariant),
+                              style: adminText(context, fontSize: 11, color: colorScheme.onPrimaryFixedVariant),
                             ),
                           ),
                         if (pPrice != null)
@@ -2088,12 +2038,12 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: colorScheme.tertiary.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.3)),
                             ),
                             child: Text(
                               'السعر: $pPrice ${activeCountry.currencySymbol}',
-                              style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onTertiaryFixedVariant),
+                              style: adminText(context, fontSize: 11, color: colorScheme.onTertiaryFixedVariant),
                             ),
                           ),
                       ],
@@ -2126,13 +2076,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   icon: const Icon(Icons.cloud_upload_rounded),
                   label: Text(
                     'حفظ واعتماد ${_stagedProducts.length} منتج في النظام لـ ($companyName)',
-                    style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold),
+                    style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold),
                   ),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(double.infinity, 50),
-                    backgroundColor: colorScheme.onTertiaryFixedVariant,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ),
@@ -2152,12 +2099,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
         : companies.where((c) => c.slug == _selectedGlobalFilter).firstOrNull;
 
     return Card(
-      elevation: 1,
+      margin: EdgeInsets.zero,
+      elevation: 0,
       color: colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -2177,7 +2122,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     isDirectoryMode
                         ? '٣. دليل الشركات المسجلة'
                         : '٣. دليل منتجات شركة: ${selectedCompany?.name ?? _selectedGlobalFilter}',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 17,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurface,
@@ -2198,11 +2144,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       icon: const Icon(Icons.arrow_forward_rounded, size: 16),
                       label: Text(
                         'العودة لدليل الشركات',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12),
+                        style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12),
                       ),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ),
@@ -2264,7 +2209,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     const SizedBox(height: 8),
                     Text(
                       'الشركة المحددة غير موجودة في قاعدة البيانات.',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                      style: adminText(context, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
@@ -2322,10 +2267,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
         height: 42,
         child: TextField(
           controller: _globalSearchQueryController,
-          style: GoogleFonts.cairo(fontSize: 12.5),
+          style: adminText(context, fontSize: 12.5),
           decoration: InputDecoration(
             hintText: 'بحث في أسماء الشركات أو الأكواد الرقمية...',
-            hintStyle: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+            hintStyle: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
             prefixIcon: Icon(Icons.search_rounded, size: 20, color: colorScheme.primary),
             suffixIcon: _globalSearchQueryController.text.isNotEmpty
                 ? IconButton(
@@ -2337,20 +2282,6 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   )
                 : null,
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-            filled: true,
-            fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.8), width: 1.0),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.8), width: 1.0),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: colorScheme.primary, width: 1.6),
-            ),
           ),
           onChanged: (_) => setState(() {}),
         ),
@@ -2448,7 +2379,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   const SizedBox(width: 6),
                   Text(
                     'الشركات المسجلة: ${companies.length} شركة',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.bold,
                       fontSize: 12.5,
                       color: colorScheme.onSurface,
@@ -2464,7 +2396,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   const SizedBox(width: 6),
                   Text(
                     'إجمالي الأصناف: $totalProducts صنف',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.bold,
                       fontSize: 12.5,
                       color: colorScheme.primary,
@@ -2480,7 +2413,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   const SizedBox(width: 6),
                   Text(
                     'متوسط التوثيق: $averageProducts صنف/شركة',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.w600,
                       fontSize: 12,
                       color: colorScheme.onSurfaceVariant,
@@ -2504,7 +2438,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       const SizedBox(width: 4),
                       Text(
                         '$emptyCompanies شركة بدون أصناف',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onSecondaryContainer,
@@ -2521,7 +2456,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     const SizedBox(width: 4),
                     Text(
                       'كافة الشركات موثقة بأصناف',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onTertiaryFixedVariant,
@@ -2550,12 +2486,12 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 const SizedBox(height: 10),
                 Text(
                   'لم يتم تسجيل أي شركة حتى الآن.',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
+                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'استخدم كارت "١. تسجيل وتكويد الشركات" بالأعلى لتسجيل أول شركة.',
-                  style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                  style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -2575,7 +2511,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'لا توجد شركات مطابقة لبحثك ("${_globalSearchQueryController.text.trim()}").',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                  style: adminText(context, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                 ),
                 const SizedBox(height: 12),
                 FilledButton.tonalIcon(
@@ -2599,19 +2535,12 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 color: colorScheme.outlineVariant.withValues(alpha: 0.6),
                 width: 1.0,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(15),
               child: LayoutBuilder(
                 builder: (context, tableConstraints) {
-                  final minTableWidth = math.max(tableConstraints.maxWidth, 920.0);
+                  final minTableWidth = math.max(tableConstraints.maxWidth, 960.0);
                   return SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     physics: const BouncingScrollPhysics(),
@@ -2678,7 +2607,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
             child: Text(
               '#',
               textAlign: TextAlign.center,
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
                 color: colorScheme.onSurfaceVariant,
@@ -2693,12 +2623,15 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
               children: [
                 Icon(Icons.business_rounded, size: 16, color: colorScheme.primary),
                 const SizedBox(width: 6),
-                Text(
-                  'الشركة المسجلة والرمز',
-                  style: GoogleFonts.cairo(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
+                Expanded(
+                  child: Text(
+                    'الشركة المسجلة والرمز',
+                    style: adminText(
+                      context,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurface,
+                    ),
                   ),
                 ),
               ],
@@ -2714,7 +2647,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 const SizedBox(width: 6),
                 Text(
                   'الكود (Slug)',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurface,
@@ -2733,7 +2667,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 const SizedBox(width: 6),
                 Text(
                   'الأصناف الموثقة',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurface,
@@ -2752,7 +2687,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 const SizedBox(width: 6),
                 Text(
                   'حالة التوثيق',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurface,
@@ -2764,7 +2700,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
 
           // Col 6: Actions
           SizedBox(
-            width: 250,
+            width: 264,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -2772,7 +2708,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 const SizedBox(width: 6),
                 Text(
                   'الإجراءات والعمليات',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurface,
@@ -2837,7 +2774,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     alignment: Alignment.center,
                     child: Text(
                       '${index + 1}',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSurfaceVariant,
@@ -2859,7 +2797,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                         color: comp.productsCount > 0
                             ? colorScheme.primaryContainer.withValues(alpha: 0.8)
                             : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: comp.productsCount > 0
                               ? colorScheme.primary.withValues(alpha: 0.3)
@@ -2883,7 +2821,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                         children: [
                           Text(
                             comp.name,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 13.5,
                               fontWeight: FontWeight.bold,
                               color: colorScheme.onSurface,
@@ -2894,7 +2833,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                           if (comp.createdAt != null)
                             Text(
                               'مسجلة: ${comp.createdAt!.year}/${comp.createdAt!.month.toString().padLeft(2, '0')}/${comp.createdAt!.day.toString().padLeft(2, '0')}',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 10.5,
                                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
                               ),
@@ -2911,7 +2851,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 width: 130,
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Container(
+                  child: Tooltip(
+                    message: comp.slug,
+                    child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
@@ -2926,17 +2868,21 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       children: [
                         Icon(Icons.tag_rounded, size: 12, color: colorScheme.primary),
                         const SizedBox(width: 4),
-                        Text(
+                        Flexible(
+                          child: Text(
                           comp.slug,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onSurface,
                           ),
-                        ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )),
                       ],
                     ),
-                  ),
+                  )),
                 ),
               ),
 
@@ -2958,7 +2904,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                         const SizedBox(width: 4),
                         Text(
                           '${comp.productsCount} صنف',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             fontWeight: FontWeight.w900,
                             color: comp.productsCount > 0
@@ -2970,7 +2917,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                           const SizedBox(width: 6),
                           Text(
                             '(${(comp.productsCount / totalProducts * 100).toStringAsFixed(1)}%)',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
                               color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
@@ -3020,7 +2968,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                               const SizedBox(width: 4),
                               Text(
                                 'موثقة ومكتملة',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.onTertiaryFixedVariant,
@@ -3043,7 +2992,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                               const SizedBox(width: 4),
                               Text(
                                 'بحاجة لأصناف',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.onSecondaryContainer,
@@ -3057,7 +3007,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
 
               // Col 6: Actions
               SizedBox(
-                width: 250,
+                width: 264,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -3076,13 +3026,13 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                         minimumSize: const Size(0, 32),
                         fixedSize: const Size.fromHeight(32),
                         padding: const EdgeInsets.symmetric(horizontal: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       icon: const Icon(Icons.inventory_2_outlined, size: 14),
                       label: Text(
                         comp.productsCount > 0 ? 'استعراض (${comp.productsCount})' : 'استعراض (0)',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
@@ -3230,7 +3180,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
           const SizedBox(width: 8),
           Text(
             'عرض $displayedCount من أصل $totalCount شركة مسجلة • إجمالي الأصناف المعروضة: $displayedProducts صنف',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 11,
               fontWeight: FontWeight.w600,
               color: colorScheme.onSurfaceVariant,
@@ -3246,7 +3197,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
               icon: const Icon(Icons.clear_all_rounded, size: 14),
               label: Text(
                 'إلغاء الفلترة',
-                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
               ),
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
@@ -3277,14 +3228,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
           margin: const EdgeInsets.only(bottom: 14),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                colorScheme.secondaryContainer,
-                colorScheme.secondaryContainer,
-              ],
-            ),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: colorScheme.primaryFixedDim),
+            color: colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             children: [
@@ -3292,7 +3237,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(Icons.auto_awesome_rounded, color: colorScheme.onSecondaryContainer, size: 22),
               ),
@@ -3303,7 +3248,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   children: [
                     Text(
                       '${strings.discoveredProductsPendingApproval} (${pendingDocs.length} صنف جديد)',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.bold,
                         fontSize: 13.5,
                         color: colorScheme.onSecondaryContainer,
@@ -3311,7 +3257,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     ),
                     Text(
                       strings.discoveredProductsPendingSubtitle,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11.5,
                         color: colorScheme.onSecondaryContainer,
                       ),
@@ -3328,18 +3275,15 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     ? const SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.rate_review_rounded, size: 16),
                 label: Text(
                   _isAiAnalyzing ? 'جاري الفحص...' : strings.reviewDiscoveredProductsBtn,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12),
+                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12),
                 ),
                 style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.onSecondaryContainer,
-                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               ),
             ],
@@ -3495,7 +3439,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   const SizedBox(width: 5),
                   Text(
                     label,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: textColor ?? colorScheme.onSurface,
@@ -3550,24 +3495,26 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(Icons.business_rounded, color: colorScheme.onPrimaryContainer, size: 20),
                   ),
                   const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${selectedCompany.name} (كود: ${selectedCompany.slug})',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                      Text(
-                        'إجمالي الأصناف الموثقة: ${selectedCompany.productsCount} صنف',
-                        style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
-                      ),
-                    ],
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${selectedCompany.name} (كود: ${selectedCompany.slug})',
+                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                        Text(
+                          'إجمالي الأصناف الموثقة: ${selectedCompany.productsCount} صنف',
+                          style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               );
@@ -3664,13 +3611,13 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     Text(
                       'هذه الشركة مسجلة بنجاح ولكن بدون منتجات حتى الآن.',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'يمكنك استخدام كارت "٢. إضافة وتكويد منتجات الشركات" بالأعلى لتسجيل منتجاتها.',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 14),
                     FilledButton.icon(
@@ -3706,7 +3653,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 alignment: Alignment.center,
                 child: Text(
                   'لا توجد نتائج مطابقة لبحثك في منتجات ${selectedCompany.name}.',
-                  style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+                  style: adminText(context, color: colorScheme.onSurfaceVariant),
                 ),
               );
             }
@@ -3725,21 +3672,26 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
                   ),
                   child: Column(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
                           Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(Icons.layers_outlined, size: 18, color: colorScheme.primary),
                               const SizedBox(width: 8),
                               Text(
                                 'عرض ${displayedItems.length} من إجمالي $totalCompanyItems منتج',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
                                   color: colorScheme.onSurface,
@@ -3747,7 +3699,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                               ),
                             ],
                           ),
-                          Row(
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            runSpacing: 8,
                             children: [
                               if (totalCompanyItems > 0) ...[
                                 Tooltip(
@@ -3757,7 +3711,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                     icon: Icon(Icons.delete_sweep_rounded, size: 15, color: colorScheme.error),
                                     label: Text(
                                       'مسح كل الـ $totalCompanyItems منتج',
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                         color: colorScheme.onErrorContainer,
@@ -3768,30 +3723,31 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                       side: BorderSide(color: colorScheme.errorContainer),
                                       backgroundColor: colorScheme.errorContainer.withValues(alpha: 0.7),
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                     ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
                               ],
                               if (hasMore)
-                                Text(
-                                  'متبقي ${totalCompanyItems - displayedItems.length} منتج',
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 12,
-                                    color: colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                )
-                              else
-                                Text(
-                                  'تم تحميل كافة المنتجات',
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 12,
-                                    color: colorScheme.onTertiaryFixedVariant,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                              Text(
+                                'متبقي ${totalCompanyItems - displayedItems.length} منتج',
+                                style: adminText(
+                                  context,
+                                  fontSize: 12,
+                                  color: colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
                                 ),
+                              )
+                              else
+                              Text(
+                                'تم تحميل كافة المنتجات',
+                                style: adminText(
+                                  context,
+                                  fontSize: 12,
+                                  color: colorScheme.onTertiaryFixedVariant,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -3830,16 +3786,18 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                         ),
                         title: Text(
                           item.productName,
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14),
+                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              runSpacing: 8,
                               children: [
                                 Text(
                                   'الباركود: ${item.barcode}',
-                                  style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                                  style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                                 ),
                                 const SizedBox(width: 8),
                                 InkWell(
@@ -3862,12 +3820,12 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                   const SizedBox(width: 8),
                                   InkWell(
                                     onTap: () => _showChainAliasesDialog(context, item),
-                                    borderRadius: BorderRadius.circular(6),
+                                    borderRadius: BorderRadius.circular(8),
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
                                         color: colorScheme.tertiaryContainer,
-                                        borderRadius: BorderRadius.circular(6),
+                                        borderRadius: BorderRadius.circular(8),
                                         border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.3)),
                                       ),
                                       child: Row(
@@ -3877,7 +3835,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                           const SizedBox(width: 4),
                                           Text(
                                             '${item.chainAliases.length} سلاسل مرصودة',
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
                                               color: colorScheme.onTertiaryContainer,
@@ -3927,11 +3886,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                           icon: const Icon(Icons.arrow_downward_rounded, size: 18),
                           label: Text(
                             'تحميل 20 منتج إضافي (متبقي ${totalCompanyItems - displayedItems.length})',
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                            style: adminText(context, fontWeight: FontWeight.bold),
                           ),
                           style: FilledButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                           onPressed: () {
                             setState(() {
@@ -3945,11 +3903,10 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                         icon: const Icon(Icons.all_inclusive_rounded, size: 18),
                         label: Text(
                           'عرض الكل ($totalCompanyItems)',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                          style: adminText(context, fontWeight: FontWeight.bold),
                         ),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: () {
                           setState(() {
@@ -3964,7 +3921,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   Center(
                     child: Text(
                       '✓ تم عرض كافة المنتجات المسجلة لشركة ${selectedCompany.name} ($totalCompanyItems منتج)',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: colorScheme.outline,
@@ -3981,19 +3939,19 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
   }
 
   void _showChainAliasesDialog(BuildContext context, CompanyProductModel item) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     showDialog(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(Icons.storefront_rounded, color: colorScheme.onPrimaryContainer, size: 22),
               ),
@@ -4004,11 +3962,11 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                   children: [
                     Text(
                       'مسميات الصنف في السلاسل التجارية',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
                     ),
                     Text(
                       item.productName,
-                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -4038,11 +3996,11 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                         const SizedBox(width: 8),
                         Text(
                           'الباركود الذهبي الموحد: ',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12),
+                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12),
                         ),
                         SelectableText(
                           item.barcode,
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.primary),
+                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.primary),
                         ),
                       ],
                     ),
@@ -4052,7 +4010,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       padding: const EdgeInsets.all(16.0),
                       child: Text(
                         'لم يتم رصد مسميات مختلفة لهذا الصنف في السلاسل الأخرى بعد.',
-                        style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+                        style: adminText(context, color: colorScheme.onSurfaceVariant),
                       ),
                     )
                   else
@@ -4076,7 +4034,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                 const SizedBox(width: 6),
                                 Text(
                                   chain,
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.primary),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.primary),
                                 ),
                                 const Spacer(),
                                 Container(
@@ -4087,7 +4045,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                   ),
                                   child: Text(
                                     '${aliases.length} مسمى في الكاشير',
-                                    style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
+                                    style: adminText(context, fontSize: 10, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
                                   ),
                                 ),
                               ],
@@ -4102,7 +4060,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                                       Expanded(
                                         child: SelectableText(
                                           a,
-                                          style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurface),
+                                          style: adminText(context, fontSize: 12, color: colorScheme.onSurface),
                                         ),
                                       ),
                                     ],

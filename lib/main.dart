@@ -20,6 +20,7 @@ import 'core/services/emulator_auth_persistence.dart'
     if (dart.library.html) 'core/services/emulator_auth_persistence_web.dart';
 import 'core/services/firebase_emulator_config.dart';
 import 'core/services/firebase_scope.dart';
+import 'core/theme/admin_theme.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/cairo_font_preload.dart';
 import 'core/update/app_update_checker.dart';
@@ -454,8 +455,8 @@ class MyApp extends ConsumerWidget {
         );
       case '/login':
       case '/auth':
-        return MaterialPageRoute(
-          builder: (context) => const AuthScreen(),
+        return adminRoute(
+          (context) => const AuthScreen(),
           settings: effectiveSettings,
         );
       case '':
@@ -517,8 +518,15 @@ class MyApp extends ConsumerWidget {
   }
 }
 
-class AdminAuthGuard extends ConsumerWidget {
+class AdminAuthGuard extends StatelessWidget {
   const AdminAuthGuard({super.key});
+
+  @override
+  Widget build(BuildContext context) => const AdminTheme(child: _AdminAuthGate());
+}
+
+class _AdminAuthGate extends ConsumerWidget {
+  const _AdminAuthGate();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
