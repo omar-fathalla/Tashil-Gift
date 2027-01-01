@@ -310,7 +310,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 55 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB، واللي بتحسب باسورد 512MiB (TAG-354). **اقرا `docs/05-cloud-functions.md` الأول** قبل أي تعديل في دالة.
 
-* **الفاتورة والصرف:** `geminiGenerate`، `analyzeReceipt`، `scanReceipt`، `checkReceiptDuplicate`، `replaceReceipt`، `recountReceipt`، `logReceiptSaveFailure`، `decrementCampaignPrize`، `dryRunCampaignEligibility`، `deleteReceipt`، `findAcceptedCopy`، `resolveReceiptProductSets`.
+* **الفاتورة والصرف:** `geminiGenerate`، `analyzeReceipt`، `scanReceipt`، `checkReceiptDuplicate`، `replaceReceipt`، `recountReceipt`، `logReceiptSaveFailure`، `decrementCampaignPrize`، `dryRunCampaignEligibility`، `deleteReceipt`، `findAcceptedCopy`، `resolveReceiptProductSets`، `resolveReceiptCatalog`.
 * **الفرع والأرصدة والهدايا:** `listBranchReceipts`، `branchGiftSpend`، `updateBranchAllocations`، `updateCompanyGift`، `deleteCompanyGift`، `listCampaignBranches`.
 * **الحملة والكتالوج:** `saveCampaignProductSet`، `companySpellings`.
 * **الدخول والأشخاص:** `setUserRole`، `partnerPortalInfo`، `partnerPortalLogin`، `setPortalCredentials`، `portalInvite`، `portalApprovals`، `portalJoin`، `portalSession`، `marketingView`، `repSignInDirectory`، `repAccess`، `setRepBranchCode`.

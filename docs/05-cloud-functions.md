@@ -169,3 +169,4 @@
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | TAG-101: يكتب منتجات القواعد الكبيرة في `events/{id}/products` كـ version جديد (`write`)، أو يمسح الـ versions اللي الحملة مش بتقراها (`prune`) |
 | `resolveReceiptProductSets` | callable | TAG-101: لصفحة المندوب: أعضاء كل قاعدة من سطور الفاتورة دي بس (نفس استعلامات الصرف، ≤80 سطر، أو 320 مع `wideSetLookup`) |
 | `companySpellings` | callable (أدمن بس، 512MiB) | TAG-308: كتابات أسماء الصنف (`list` / `add` / `setActive`)؛ الإضافة بترجّع الأول أسماء الحملات اللي هتتأثر وبتكتب مع `confirm` بس |
+| `resolveReceiptCatalog` | callable (512MiB) | TAG-157: أصناف الكتالوج اللي سطور الفاتورة ممكن تقصدها، وحجم الكتالوج، ومراجعة الأسعار (`receipt_catalog.js`). التفاصيل في `docs/14-item-matching.md` |
