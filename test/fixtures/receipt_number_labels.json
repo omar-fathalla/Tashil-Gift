@@ -1,0 +1,85 @@
+{
+ "_doc": "TAG-398: raw number and its normalizeReceiptNumber, the same in Dart and Node.",
+ "cases": [
+  {
+   "raw": "Trans:203",
+   "clean": "203"
+  },
+  {
+   "raw": "trans: 203",
+   "clean": "203"
+  },
+  {
+   "raw": "TRANS 203",
+   "clean": "203"
+  },
+  {
+   "raw": "Trans#203",
+   "clean": "203"
+  },
+  {
+   "raw": "Trans.: 203",
+   "clean": "203"
+  },
+  {
+   "raw": "Trans No. 203",
+   "clean": "203"
+  },
+  {
+   "raw": "Trans-203",
+   "clean": "203"
+  },
+  {
+   "raw": "Transaction ID: 120001000420897",
+   "clean": "120001000420897"
+  },
+  {
+   "raw": "Trans:203/4/231/311226",
+   "clean": "203/4/231/311226"
+  },
+  {
+   "raw": "Trans:203 + Trans:204",
+   "clean": "203+204"
+  },
+  {
+   "raw": "64/6/241/250926 + Trans: 109",
+   "clean": "64/6/241/250926+109"
+  },
+  {
+   "raw": "Trans:٢٠٣",
+   "clean": "٢٠٣"
+  },
+  {
+   "raw": "203",
+   "clean": "203"
+  },
+  {
+   "raw": "194 / 5 / 224 / 110926",
+   "clean": "194/5/224/110926"
+  },
+  {
+   "raw": "TP0001000420897",
+   "clean": "TP0001000420897"
+  },
+  {
+   "raw": "Trans",
+   "clean": "Trans"
+  },
+  {
+   "raw": "Trans:",
+   "clean": "Trans:"
+  },
+  {
+   "raw": "TRANSIT203",
+   "clean": "TRANSIT203"
+  },
+  {
+   "raw": "EXT-1A2B3C4D",
+   "clean": "EXT-1A2B3C4D"
+  },
+  {
+   "raw": "",
+   "clean": ""
+  }
+ ]
+}

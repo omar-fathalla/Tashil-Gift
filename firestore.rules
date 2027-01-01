@@ -234,7 +234,7 @@ service cloud.firestore {
 
       // TAG-221: bytes of a photo whose Storage upload failed, until the
       // server moves it to Storage. Only the receipt's own uploader adds one,
-      // in the receipt's batch, and only while the receipt waits for a photo.
+      // after the receipt (TAG-397; older apps in its batch), and only while the receipt waits for a photo.
       match /pending_photos/{photoId} {
         function receiptPath() {
           return /databases/$(database)/documents/receipts_transactions/$(txId);

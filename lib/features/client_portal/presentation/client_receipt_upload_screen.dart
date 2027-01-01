@@ -2862,10 +2862,18 @@ class _ClientReceiptUploadScreenState
         if (replaceMode != 'reupload' && resumeFrom == null) {
           // TAG-163: a write with no reply never hangs the rep forever.
           await photos
-              .saveReceipt(transactionRef, transactionData)
+              .saveReceipt(
+                transactionRef,
+                transactionData,
+                onPhotosNotSaved: _photosNotSaved(receiptNumber, _activeEvent),
+              )
               .timeout(const Duration(seconds: 30));
         } else if (replaceMode == 'reupload') {
-          await _savePendingPhotos(photos, transactionRef, receiptNumber);
+          // The server wrote the receipt; its photos follow (TAG-397).
+          photos.savePendingLater(
+            transactionRef,
+            onNotSaved: _photosNotSaved(receiptNumber, _activeEvent),
+          );
         }
         run.step = ReceiptSaveStep.after;
       } catch (e) {
@@ -4329,29 +4337,21 @@ class _ClientReceiptUploadScreenState
     );
   }
 
-  /// A re-uploaded receipt is written by the server, so its pending photos
-  /// follow in their own write. The receipt counts either way.
-  Future<void> _savePendingPhotos(
-    ReceiptPhotoUpload photos,
-    DocumentReference<Map<String, dynamic>> receipt,
-    String receiptNumber,
-  ) async {
-    try {
-      await photos.savePending(receipt).timeout(const Duration(seconds: 30));
-    } catch (e) {
-      debugPrint('Pending receipt photos not saved: $e');
-      unawaited(
-        reportReceiptSaveFailure(
-          step: 'pending_photos',
-          code: repErrorCode(e),
-          error: '$e',
-          uid: ref.read(firebaseAuthProvider).currentUser?.uid,
-          receiptNumber: receiptNumber,
-          campaignId: _activeEvent?.id,
-          companySlug: _activeEvent?.companySlug,
-        ),
-      );
-    }
+  /// Records photos that never reached the server, for a receipt already saved.
+  /// Runs in the background, so nothing is read from the page when it is called.
+  void Function(Object) _photosNotSaved(String receiptNumber, EventModel? event) {
+    final uid = ref.read(firebaseAuthProvider).currentUser?.uid;
+    return (e) => unawaited(
+      reportReceiptSaveFailure(
+        step: 'pending_photos',
+        code: repErrorCode(e),
+        error: '$e',
+        uid: uid,
+        receiptNumber: receiptNumber,
+        campaignId: event?.id,
+        companySlug: event?.companySlug,
+      ),
+    );
   }
 
   Future<void> _recordRejectedReceipt({

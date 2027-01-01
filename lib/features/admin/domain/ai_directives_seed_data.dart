@@ -2243,6 +2243,26 @@ class AiDirectivesSeedData {
           tags: ['receipt-reading', 'duplicate-check', 'tag-234', 'air-110'],
           lastUpdated: '2026-12-29',
         ),
+        AiDirectiveModel(
+          id: 'AIR-114',
+          code: 'RECEIPT_NUMBER_WITHOUT_TRANS',
+          orderIndex: 114,
+          category: AiDirectiveCategory.fraudSecurity,
+          titleAr: 'رقم الفاتورة من غير كلمة Trans',
+          titleEn: 'The Receipt Number Without The Word Trans',
+          descriptionAr:
+              'نفس الورقة اتقرت مرة «Trans:203» ومرة «203/4/231/311226» واتقبلت مرتين، لأن الرقم اللي قبله كلمة ما كانش بيتربط بأي رقم تاني (TAG-398).',
+          descriptionEn:
+              'One paper was read once as "Trans:203" and once as "203/4/231/311226" and accepted twice, because a number with a word before it was not linked to any other number (TAG-398).',
+          logicAr:
+              '1. القراية بتكتب الرقم المختصر من غير كلمة Trans.\n2. التطبيق والسيرفر بيشيلوا Trans أو Transaction (ومعاها No أو ID) من قبل الرقم بس، بنفس القاعدة.\n3. أي رقم تاني (زي TP0001000420897) بيفضل زي ما هو.\n4. فحص التكرار والصرف بيدوّروا كمان على السجلات القديمة المحفوظة بكلمة Trans.',
+          logicEn:
+              '1. The reading writes the short number without the word Trans.\n2. App and server drop Trans or Transaction (with No or ID) only right before a number, by the same rule.\n3. Any other number (such as TP0001000420897) stays as it is.\n4. The duplicate check and the claim also look for older records saved with the word Trans.',
+          exampleInput: 'فاتورة 203/4/231/311226 مقبولة، ونفس الورقة اتصورت تاني واتقرت «Trans:203».',
+          exampleOutput: '«اترفعت قبل كده»، ومفيش هدية تانية.',
+          tags: ['receipt-number', 'duplicate', 'tag-398', 'air-114'],
+          lastUpdated: '2026-12-31',
+        ),
       ];
 }
 

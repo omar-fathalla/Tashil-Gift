@@ -23,6 +23,7 @@ import 'synthetic_receipt_fixture.dart';
 import 'product_set_membership.dart';
 import 'reading_product_names.dart';
 import 'catalog_barcode_fill.dart';
+import 'receipt_deduplication_helper.dart';
 import '../constants/known_brands.dart';
 
 final aiReceiptServiceProvider = Provider<AiReceiptService>((ref) {
@@ -37,9 +38,9 @@ final aiReceiptServiceProvider = Provider<AiReceiptService>((ref) {
 /// AIR-96 (TAG-165): the composite number is the receipt number. A short
 /// Trans read of the same paper made a second document that was paid again.
 const String kFullReceiptNumberRuleAr =
-    'لو في الفاتورة رقم مركّب بصيغة trans/pos/store/ddmmyy (مثال: 295/8/211/220726، غالبًا تحت الباركود)، هو ده receiptNumber كامل بكل أجزائه، وممنوع استخراج رقم Trans المختصر (295) لوحده بداله.';
+    'لو في الفاتورة رقم مركّب بصيغة trans/pos/store/ddmmyy (مثال: 295/8/211/220726، غالبًا تحت الباركود)، هو ده receiptNumber كامل بكل أجزائه، وممنوع استخراج رقم Trans المختصر (295) لوحده بداله. ولو الرقم المختصر هو الموجود بس، اكتب الرقم من غير كلمة Trans قبله (203 مش Trans:203).';
 const String kFullReceiptNumberRuleEn =
-    'If the receipt prints a composite trans/pos/store/ddmmyy number (e.g., 295/8/211/220726, usually under the barcode), return that whole number, never the short Trans number (295) alone.';
+    'If the receipt prints a composite trans/pos/store/ddmmyy number (e.g., 295/8/211/220726, usually under the barcode), return that whole number, never the short Trans number (295) alone. If only the short number is printed, return the number without the word Trans (203, not Trans:203).';
 
 class ExtractedProductItem {
   final String name;
@@ -721,7 +722,8 @@ class AiReceiptAnalysisResult {
 
     return AiReceiptAnalysisResult(
       isValid: json['isValid'] ?? false,
-      receiptNumber: json['receiptNumber']?.toString() ?? '',
+      // TAG-398: "Trans:203" is saved and checked as 203.
+      receiptNumber: ReceiptDeduplicationHelper.withoutLabel(json['receiptNumber']?.toString() ?? ''),
       targetCompanyTotal:
           (json['targetCompanyTotal'] as num?)?.toDouble() ?? 0.0,
       receiptDate: json['receiptDate']?.toString() ?? '',
