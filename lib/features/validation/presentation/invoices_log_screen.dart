@@ -5943,6 +5943,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               });
             }
 
+            final narrow = MediaQuery.sizeOf(context).width < 600;
             return Dialog(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               backgroundColor: colorScheme.surfaceContainer,
@@ -6009,28 +6010,37 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         ),
                         child: Column(
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(Icons.info_outline_rounded, size: 14, color: colorScheme.primary),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isAr ? 'أين تجد هذه الأرقام في الفاتورة الورقية؟' : 'Where to find them on receipt:',
-                                      style: adminStyle(context, TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.primary,
-                                      )),
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  'Fathalla / Retail POS',
-                                  style: adminStyle(context, TextStyle(fontSize: 10, color: colorScheme.outline)),
-                                ),
-                              ],
+                            // On a phone the name goes under the question (TAG-384).
+                            SizedBox(
+                              width: double.infinity,
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.info_outline_rounded, size: 14, color: colorScheme.primary),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          isAr ? 'أين تجد هذه الأرقام في الفاتورة الورقية؟' : 'Where to find them on receipt:',
+                                          style: adminStyle(context, TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: colorScheme.primary,
+                                          )),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    'Fathalla / Retail POS',
+                                    style: adminStyle(context, TextStyle(fontSize: 10, color: colorScheme.outline)),
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(height: 6),
                             Directionality(
@@ -6042,7 +6052,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  'Trans: [263]   PoS: [2]   Store: [243]   Date: 02/10/26\nBarcode: [ 263 / 2 / 243 / 021026 ]',
+                                  narrow
+                                      ? 'Trans: [263]   PoS: [2]\nStore: [243]   Date: 02/10/26\nBarcode: [263/2/243/021026]'
+                                      : 'Trans: [263]   PoS: [2]   Store: [243]   Date: 02/10/26\nBarcode: [ 263 / 2 / 243 / 021026 ]',
                                   textAlign: TextAlign.center,
                                   style: adminStyle(context, TextStyle(
                                     fontFamily: 'monospace',
@@ -6063,7 +6075,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       Row(
                         children: [
                           Expanded(
-                            flex: 3,
+                            flex: narrow ? 1 : 3,
                             child: TextField(
                               controller: transController,
                               autofocus: true,
@@ -6075,7 +6087,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               ],
                               onChanged: (_) => setDialogState(() {}),
                               decoration: InputDecoration(
-                                labelText: isAr ? 'رقم الحركة (Trans #)' : 'Trans Number',
+                                labelText: narrow
+                                    ? (isAr ? 'رقم الحركة' : 'Trans')
+                                    : (isAr ? 'رقم الحركة (Trans #)' : 'Trans Number'),
                                 hintText: 'مثال: 263',
                                 prefixIcon: const Icon(Icons.tag_rounded, size: 18),
                                 isDense: true,
@@ -6085,7 +6099,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            flex: 2,
+                            flex: narrow ? 1 : 2,
                             child: TextField(
                               controller: posController,
                               textDirection: TextDirection.ltr,
@@ -6096,7 +6110,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               ],
                               onChanged: (_) => setDialogState(() {}),
                               decoration: InputDecoration(
-                                labelText: isAr ? 'الكاشير (PoS #)' : 'PoS Number',
+                                labelText: narrow
+                                    ? (isAr ? 'الكاشير' : 'PoS')
+                                    : (isAr ? 'الكاشير (PoS #)' : 'PoS Number'),
                                 hintText: 'مثال: 2',
                                 prefixIcon: const Icon(Icons.point_of_sale_rounded, size: 18),
                                 isDense: true,
