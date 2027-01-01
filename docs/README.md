@@ -15,6 +15,10 @@
 | [09-conventions.md](09-conventions.md) | قواعد الكود والتصميم المختصرة (من AGENTS.md) |
 | [10-tech-debt-and-gaps.md](10-tech-debt-and-gaps.md) | النواقص والمخاطر المعروفة |
 | [11-roadmap.md](11-roadmap.md) | خطة التطوير مربوطة بتيكتات Linear |
+| [12-rep-app.md](12-rep-app.md) | أبلكيشن المناديب: الدخول، شاشات الشركات، الفواتير من غير نت، نسخة iPhone |
+| [13-web-boot-and-links.md](13-web-boot-and-links.md) | فتح الموقع، تقسيم الملفات، Cloudflare، `sharePreview`، صفحات الدعوة والحساب |
+| [14-item-matching.md](14-item-matching.md) | مطابقة أصناف الفاتورة: الباركود، الأسماء المقصوصة، الكتالوج، قواعد `AIR-91` وطالع |
+| [15-duplicate-and-resume.md](15-duplicate-and-resume.md) | الفاتورة المكررة، نفس الورقة برقمين، استكمال اللعب، إعادة الحساب |
 
 ## مصادر تانية في الريبو
 
