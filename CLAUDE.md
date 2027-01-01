@@ -312,7 +312,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 * **الفاتورة والصرف:** `geminiGenerate`، `analyzeReceipt`، `scanReceipt`، `checkReceiptDuplicate`، `replaceReceipt`، `recountReceipt`، `logReceiptSaveFailure`، `decrementCampaignPrize`، `dryRunCampaignEligibility`، `deleteReceipt`، `findAcceptedCopy`، `resolveReceiptProductSets`، `resolveReceiptCatalog`.
 * **الفرع والأرصدة والهدايا:** `listBranchReceipts`، `branchGiftSpend`، `updateBranchAllocations`، `updateCompanyGift`، `deleteCompanyGift`، `listCampaignBranches`.
-* **الحملة والكتالوج:** `saveCampaignProductSet`، `companySpellings`.
+* **الحملة والكتالوج:** `saveCampaignEdit`، `saveCampaignProductSet`، `companySpellings`.
 * **الدخول والأشخاص:** `setUserRole`، `partnerPortalInfo`، `partnerPortalLogin`، `setPortalCredentials`، `portalInvite`، `portalApprovals`، `portalJoin`، `portalSession`، `marketingView`، `repSignInDirectory`، `repAccess`، `setRepBranchCode`.
 * **WhatsApp:** `sendWinnerWhatsApp`، `updateWhatsappWebhookConfig`، `manageWhatsappSenderLink`، `wahaProxy`، `wahaWebhook`.
 * **صفحات ولوج (HTTP):** `sharePreview`، `logBootTime`.

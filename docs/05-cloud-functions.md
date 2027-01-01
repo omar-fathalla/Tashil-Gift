@@ -170,3 +170,4 @@
 | `resolveReceiptProductSets` | callable | TAG-101: لصفحة المندوب: أعضاء كل قاعدة من سطور الفاتورة دي بس (نفس استعلامات الصرف، ≤80 سطر، أو 320 مع `wideSetLookup`) |
 | `companySpellings` | callable (أدمن بس، 512MiB) | TAG-308: كتابات أسماء الصنف (`list` / `add` / `setActive`)؛ الإضافة بترجّع الأول أسماء الحملات اللي هتتأثر وبتكتب مع `confirm` بس |
 | `resolveReceiptCatalog` | callable (512MiB) | TAG-157: أصناف الكتالوج اللي سطور الفاتورة ممكن تقصدها، وحجم الكتالوج، ومراجعة الأسعار (`receipt_catalog.js`). التفاصيل في `docs/14-item-matching.md` |
+| `saveCampaignEdit` | callable | حفظ تعديل الحملة (`campaign_edit_save.js`). بيرفض أي حقل ما يعرفهوش، وعمره ما بيكتب رصيد (TAG-155) |
