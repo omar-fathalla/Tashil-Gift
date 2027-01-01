@@ -248,7 +248,7 @@ void main() {
         ]) {
           await tap(4);
           final sheet = find.byType(BottomSheet);
-          expect(find.descendant(of: sheet, matching: find.text('المستخدمين')), superAdmin ? findsOneWidget : findsNothing);
+          expect(find.descendant(of: sheet, matching: find.text('الأكواد')), superAdmin ? findsOneWidget : findsNothing);
           await tester.tap(find.descendant(of: sheet, matching: find.text(label)));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
