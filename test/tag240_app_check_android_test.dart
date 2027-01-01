@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:al_mraay/core/config/app_env.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/app_check_bootstrap.dart';
@@ -26,6 +27,24 @@ void main() {
       'lib/core/services/app_check_bootstrap.dart',
     ).readAsStringSync();
     expect(source, contains('providerAndroid: androidAppCheckProvider(),'));
+  });
+
+  test('only the dev demo build swaps the debug provider (TAG-404)', () {
+    expect(
+      androidAppCheckProvider(isDev: true, devPlayIntegrity: true),
+      isA<AndroidPlayIntegrityProvider>(),
+    );
+    // Production stays on Play Integrity whatever the demo value is.
+    for (final demo in [true, false]) {
+      expect(
+        androidAppCheckProvider(isDev: false, devPlayIntegrity: demo),
+        isA<AndroidPlayIntegrityProvider>(),
+      );
+    }
+    // Off unless asked for, and never on without APP_ENV=dev.
+    const asked =
+        String.fromEnvironment('DEV_APP_CHECK') == 'play_integrity';
+    expect(kDevPlayIntegrity, kIsDevEnv && asked);
   });
 
   test('no debug token is ever written in the code', () {

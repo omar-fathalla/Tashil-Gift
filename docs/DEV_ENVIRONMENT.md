@@ -253,5 +253,19 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
 
   لو الـ flavor و`APP_ENV` مش متطابقين، أو مفيش flavor، التطبيق بيعرض رسالة وما بيكلمش Firebase. الويب ما بيتأثرش بالـ flavor. ومن TAG-246 البناء نفسه بيفشل لو الـ flavor مختلف عن `APP_ENV` (`android/app/build.gradle.kts`)، ماعدا نسخة الـ emulators (`FIREBASE_EMULATOR=true`). ونسخة debug بس هي اللي مسموح لها HTTP، فنسخة الـ emulators على أندرويد لازم تبقى `--debug`، والبناء بيرفض `FIREBASE_EMULATOR=true` مع profile أو release.
 * **نسخة release على أندرويد كودها متصغّر (R8، TAG-399):** Google Play بتطلبه من 15/2/2027. نسخ debug وprofile من غيره، فأي مكتبة أندرويد جديدة أو كود Java/Kotlin لازم يتجرب على نسخة release. لو حاجة وقعت فيها بس، القاعدة تتحط للكلاس ده لوحده في `android/app/proguard-rules.pro`، من غير `-dontobfuscate` ولا keep للأبلكيشن كله.
+* **نسخة الديمو للعملاء (TAG-404، أندرويد بس):** نسخة dev العادية محتاجة كل موبايل يتسجّل في App Check. نسخة الديمو بتشتغل على أي أندرويد حقيقي من غير تسجيل:
+
+  `flutter build apk --release --flavor dev --dart-define=APP_ENV=dev --dart-define=DEV_APP_CHECK=play_integrity --target-platform android-arm,android-arm64 -t lib/main_rep.dart`
+
+  لازم تتوقّع بنفس المفتاح المتسجّل لـ `com.tashil.gift.dev` في App Check على `tashil-gift-dev`، والإعداد هناك بيقبل أبلكيشن متوزع برّه Google Play. البيانات اللي بتتبعت للعميل وهمية بس.
+
+  نسخة جديدة من الريبو (worktree) مفيهاش `android/key.properties` (متجاهَل من git)، والبناء بيقف عند التوقيع من غيره. اعمله بمفتاح الـ debug بتاع الماك اللي بصمته متسجّلة، والقيم دي هي الافتراضية المنشورة من أندرويد. المفتاح ده بيختلف من جهاز لجهاز، ومفتاح الإنتاج عمره ما يتكتب هنا:
+
+  ```
+  storeFile=<HOME>/.android/debug.keystore
+  keyAlias=androiddebugkey
+  storePassword=android
+  keyPassword=android
+  ```
 * إعدادات أندرويد وiOS بتوع dev مكتوبة بالإيد في `lib/firebase_options_dev.dart`. ما تشغّلش `flutterfire configure`، لأنه بيكتب فوق `lib/firebase_options.dart` بتاع الإنتاج.
 * السكربتات المحلية القديمة اللي كانت بتكلم الإنتاج (`bootstrap-super-admin.js` و `shared_pool_report.js` وغيرهم) اتشالت في TAG-83. إزاي تدي super admin من غيرهم: شوف `docs/05-cloud-functions.md`.
