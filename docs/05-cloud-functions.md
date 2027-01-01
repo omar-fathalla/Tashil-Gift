@@ -115,3 +115,59 @@
 التشغيل بـ `functions/scripts/daily_summary.js` (من غير اختيار = مقارنة، قراية بس): `--write on`، ثم `--backfill`، ثم مقارنة لحد ما `different` يبقى 0، ثم `--show on` (بيرفض لو فيه فرق). الرجوع: `--show off` للحملة أو `--write off` للكل. الكتابة على الإنتاج لازم `--approved-by`. لو `contribution` اتغيّرت، زوّد `REV`: فحص 4:30 الفجر بيعيد حساب كل الفواتير لوحده (الأرقام بتفضل صح وهو شغال)، ولما المقارنة تطلع 0 فرق بيكتب `rev` الجديد في مستند الحالة. ولو عايزها قبل كده: `--backfill` ثم `--show on`.
 
 **الرجوع لـ functions أقدم من TAG-377 (`REV` أقل من 2):** الكود القديم ما يعرفش مستندات العملاء (`v2s_`)، فبيسيبها زي ما هي، وفحصه اليومي بيشوفها فرق ويقفل الملخص (الأرقام صح بس الشاشات أبطأ)، والرجوع للكود الجديد بعدها ممكن يعدّ عميل مرتين. علشان كده، قبل نشر الـ functions القديمة **وكمان** قبل نشر الجديدة تاني بعدها: `--write off`، دقيقة، ثم `--campaign <id> --reset` (بيمسح الملخص بس، عمره ما بيمسح فاتورة)، والنشر، وبعده `--write on`، دقيقة، `--backfill`، `--show on`. رجوع الـ Hosting بس مش محتاج أي خطوة: الصفحات القديمة بتقرا `receipt` و`upload` بس.
+
+## الدوال بالتفصيل (من القسم 8)
+
+الكلام متنقل بالنص من `CLAUDE.md` (TAG-405)، وأرقام الأقسام فيه هي أرقام `CLAUDE.md`. أي تغيير في السلوك المكتوب هنا يتحدّث هنا في نفس الـ PR.
+
+55 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB، واللي بتحسب باسورد 512MiB (TAG-354).
+
+| الدالة | النوع | الدور |
+|---|---|---|
+| `geminiGenerate` | callable | بوابة Gemini الوحيدة (cache + rate limit 20/دقيقة و200/يوم لكل عميل + fallback موديلات) |
+| `analyzeReceipt` | callable | تحليل فاتورة على السيرفر (WhatsApp/قديم) |
+| `checkReceiptDuplicate` | callable | فحص التكرار عبر كل المستخدمين |
+| `replaceReceipt` | callable | إعادة رفع فاتورة موجودة (المعتمدة مقفولة لغير الـ staff) |
+| `recountReceipt` | callable | TAG-227: إعادة حساب فاتورة مقبولة اتقرت ناقصة لما نفس الجهاز يرفعها تاني. بمفتاح مقفول افتراضيًا |
+| `logReceiptSaveFailure` | callable | تسجيل فشل الحفظ |
+| `listBranchReceipts` | callable | فواتير الفرع للمندوب الـ anonymous، الأحدث الأول وبالصفحات (`before`/`since`/`limit`، TAG-219). ومع `receiptId` بيرجّع أصناف الحملة في فاتورة واحدة بس (TAG-382) |
+| `branchGiftSpend` | callable | TAG-220: هدايا الفرع المصروفة في يوم أو من أول الحملة، أرقام بس من غير بيانات عملاء. قراية بس، وبيرجّع خطأ بدل رقم ناقص. TAG-237: رحلتين بس لـ Firestore (الحملة والعدادات مع بعض، وبعدها الفواتير مع كتابة العداد)، لأن Firestore الإنتاج في `me-central1` والدوال في `us-central1`؛ أي قراية جديدة ورا بعض بتزوّد رحلة كاملة |
+| `decrementCampaignPrize` | callable | الصرف: أهلية (`campaign_eligibility.js`) + شرائح (`exclusive_/consuming_spend_ladder.js`) + خصم في transaction + ledger. بند `wheelPick: true` (لفة عجلة واحدة) بيخلّي السيرفر يختار الهدية من اللي ليها رصيد في الفرع ويرجّعها في `wheelPick` (TAG-154) |
+| `dryRunCampaignEligibility` | callable | «جرّب على فاتورة» من غير كتابة |
+| `deleteReceipt` | callable (أدمن بس) | TAG-233 (`receipt_delete.js`): يمسح الفاتورة ويرجّع هداياها لصف فرعها في نفس الـ transaction (بنفس اختيار الصف بتاع الصرف، وبحساب المستنّي في `stock_used`)، ويكتب حركة `receipt_delete_return`. المسح مرتين ما بيرجّعش مرتين |
+| `updateCompanyGift` / `deleteCompanyGift` | callable (أدمن بس، 512MiB) | TAG-268 (`company_gift_edit.js`): تعديل هدية في الكتالوج أو مسحها ومعاها صفوفها وقواعدها في حملات الشركة، في transaction واحدة وبحساب المستنّي في `stock_used`. المطابقة بالـ id، وبالاسم المحفوظ (القديم) بس للصف اللي من غير id. قاعدة ضاعت منها آخر هدية بتتشال، وحملة ضاعت منها آخر قاعدة بتقف (TAG-115) |
+| `findAcceptedCopy` | callable (staff) | TAG-207: السجل المقبول لنفس الورقة قبل إعادة الفحص. قراية بس |
+| `updateBranchAllocations` | callable | حفظ أرصدة الفروع (الخانات اللي اتعدلت بس، TAG-216) والتسوية |
+| `setUserRole` | callable | claims الأدوار (super_admin بس) |
+| `partnerPortalInfo` / `partnerPortalLogin` | callable | بيانات البوابة العامة / الدخول (hash من `portal_secrets`) وإصدار custom token |
+| `setPortalCredentials` | callable (أدمن بس، App Check monitored) | TAG-70: `status` / `set` (باسورد جديد يرجع مرة واحدة، تغيير اليوزر، تفعيل يوزر الحملة) / `disable`، مع `revokeRefreshTokens` |
+| `portalInvite` / `portalApprovals` | callable (`super_admin` بس) | TAG-319: لينكات الدعوة (`create`/`stop`/`list`)، وطلبات الأشخاص وحساباتهم (`list`/`approve`/`reject`/`people`/`update`/`updateBranches`/`disable`/`enable`/`resetPassword`/`remove`/`log`) |
+| `portalJoin` | callable عام (App Check إجباري) | TAG-319: صفحة الدعوة (`open`/`submit`/`status`). TAG-328: `resetPassword`/`deleteSelf` (`portal_self.js`) |
+| `portalSession` | callable (App Check إجباري) | TAG-324: دخول الأبلكيشن لصاحب الحساب: `login` (الموبايل وكلمة السر)، `companies` (الصلاحية من جديد)، `open` (token لشركة واحدة، أو لتسويق الفرع) |
+| `marketingView` | callable | TAG-323: كل اللي تسويق الفرع بيشوفه: `campaigns`، `receipts`، `receipt`، `spend` لفرعه بس. قراية بس |
+| `sendWinnerWhatsApp` | callable | رسالة الفائز |
+| `updateWhatsappWebhookConfig` / `manageWhatsappSenderLink` | callable | إعدادات الـ webhook وربط الأرقام |
+| `sharePreview` | HTTP | صفحات OpenGraph |
+| `logBootTime` | HTTP | TAG-249: سطر لوج `page_boot` لكل فتحة صفحة (زمن أول رسمة وزمن `main.dart.js`)، من غير Firestore ولا بيانات شخصية. السكريبت `tashil-boot-log` بنفس النص في `web/index.html` و`share_preview.js` (تست بيقارنهم)، ودومين جديد لازم يتضاف فيه |
+| `wahaProxy` | HTTP | proxy لـ WAHA |
+| `wahaWebhook` | HTTP عام (HMAC) | رسائل WhatsApp الواردة |
+| `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | قفل الحملات المنتهية |
+| `onCompanyProductWritten` | Firestore trigger على `company_products/{id}` | بيزوّد `company_products_meta/{slug}.version` (مفتاح كاش الكتالوج في صفحة الرفع، TAG-99). TAG-393: الكتابات اللي بتيجي مع بعض بتتجمع في زيادة واحدة (`createCatalogBumper`، كتابة في الثانية بالكتير لكل نسخة من الدالة) |
+| `onEventWrittenPublicSlugs` | Firestore trigger على `events/{id}` | TAG-71: بيكتب `public_company_slugs/{slug}` للشركات اللي ليها حملة شغالة (الـ rules بتفتح كتالوجها للمندوب الـ anonymous بس). بيخرج بدري لو الحالة والـ slug ما اتغيروش |
+| `onEventWrittenBranchStockAlerts` | Firestore trigger على `events/{id}` | TAG-152 (`branch_stock_alerts.js`): لما رصيد فرع يتغير وهو تحت الحد، بيكتب `branch_stock_alerts/{eventId}__{branchKey}` بـ `status: open`، وبيقفله (`resolved`) لما الرصيد يرجع فوق الحد أو الحملة تقف أو الفرع يتشال. الحد: `events.lowBranchStockThreshold` ← `system_settings/stock_alerts.lowBranchStockThreshold` ← 10. لوحة الحملات بتعرض المفتوح (`BranchStockAlertsBanner`) وفيها زرار تغيير الحد العام؛ التغيير بيبان في كل فرع مع أول حركة رصيد فيه |
+| `onReceiptPhotoPending` / `sweepPendingReceiptPhotos` | Firestore trigger على `receipts_transactions/{id}/pending_photos/{photoId}` / schedule كل 30 دقيقة | TAG-221 (`receipt_photo_store.js`): نقل صورة الفاتورة اللي رفعها فشل لـ Storage |
+| `cleanupReceiptInbox` | schedule كل يوم 3:30 الفجر Africa/Cairo | TAG-271 (`receipt_inbox.js`): تنضيف `receipt_inbox` وصوره بعد الحملة |
+| `cleanupCustomerData` | schedule كل يوم 3:50 الفجر Africa/Cairo | TAG-366 (`customer_data_cleanup.js`): بعد 12 شهر من آخر يوم في الحملة بيشيل اسم العميل ورقمه وصور الفاتورة (ونسخها القديمة ورسايل WhatsApp بتاعتها)، والأرقام والسطور والهدايا بتفضل. **مقفول** لحد ما `privacy_cleanup/_switch` يقول `count` (عدّ بس) أو `delete`، وفتح المسح على الإنتاج بموافقة محمد. حملة شغالة أو من غير تاريخ نهاية أو أحدث من 12 شهر عمرها ما بتتلمس، وده بيتسأل تاني جوه transaction كل فاتورة. `functions/scripts/customer_data_cleanup.js`: المفتاح، و`--hold` لفاتورة عليها شكوى، و`--customer` لطلب عميل واحد برقمه: من الحملات اللي وقفت وعدّى آخر يوم فيها بس، ومعاها `receipt_inbox`، والحملة الموقوفة مؤقتًا أو من غير تاريخ نهاية بتستنى (لازم رد في 6 أيام عمل) |
+| `onStockUsedWritten` | Firestore trigger على `events/{id}/stock_used/{bucket}` | TAG-218: بيستنى 5 ثواني بعد الصرف وينقل خصم كل الفروع على `allocatedPrizes` في كتابة واحدة. المفتاح والمتابعة: `functions/scripts/stock_used_status.js` (`--on`/`--off`/`--fold`). قبل الرجوع لـ functions أقدم من TAG-218: `--off`، دقيقة، `--fold`، وتأكد إن مفيش حاجة مستنية |
+| `sweepWaitingStock` | schedule كل 10 دقايق | TAG-266: ينقل المستنّي في `stock_used` لكل الحملات على `allocatedPrizes` |
+| `onReceiptCreatedScanCompare` | Firestore trigger على `receipts_transactions/{id}` | TAG-273: مقارنة صامتة بين حساب الموبايل وحساب السيرفر لنفس الفاتورة، لوج بس (`functions/scripts/scan_server_switch.js`) |
+| `scanReceipt` | callable (1GiB، 120s) | TAG-273: قراية الفاتورة والحكم عليها على السيرفر لأبلكيشن المناديب، بمفتاح لكل حملة مقفول افتراضيًا |
+| `onReceiptWrittenDailySummary` / `onEventWrittenDailySummary` / `checkDailySummaries` | Firestore triggers على `receipts_transactions/{id}` و`events/{id}` / schedule 4:30 القاهرة | TAG-263: الملخص اليومي للبوابة: تحديث مع كل فاتورة، إعادة حساب لما فروع الحملة تتغيّر، وفحص يومي بيصلّح ويقارن. ما بيكتبوش على الفاتورة ولا الحملة. أي تغيير في تعريف المبيعات أو اليوم أو الفرع أو الهدايا يتعمل في `daily_summary.js` والـ Dart والـ fixture مع بعض |
+| `listCampaignBranches` | callable | TAG-71: فروع حملة «كل الفروع» من غير سلسلة للمندوب الـ anonymous (بحقول الفحص بس) |
+| `repSignInDirectory` / `repAccess` | callable | TAG-270: سلاسل وفروع ليها كود شغال / دخول الأبلكيشن بالكود (`activate` بحد محاولات، و`status`) |
+| `setRepBranchCode` | callable (`super_admin` بس) | TAG-270: صفحة «أكواد الفروع»، وكل طلب لشركة واحدة (`companySlug`، TAG-317) |
+| `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | TAG-101: يكتب منتجات القواعد الكبيرة في `events/{id}/products` كـ version جديد (`write`)، أو يمسح الـ versions اللي الحملة مش بتقراها (`prune`) |
+| `resolveReceiptProductSets` | callable | TAG-101: لصفحة المندوب: أعضاء كل قاعدة من سطور الفاتورة دي بس (نفس استعلامات الصرف، ≤80 سطر، أو 320 مع `wideSetLookup`) |
+| `companySpellings` | callable (أدمن بس، 512MiB) | TAG-308: كتابات أسماء الصنف (`list` / `add` / `setActive`)؛ الإضافة بترجّع الأول أسماء الحملات اللي هتتأثر وبتكتب مع `confirm` بس |
+| `resolveReceiptCatalog` | callable (512MiB) | TAG-157: أصناف الكتالوج اللي سطور الفاتورة ممكن تقصدها، وحجم الكتالوج، ومراجعة الأسعار (`receipt_catalog.js`). التفاصيل في `docs/14-item-matching.md` |
+| `saveCampaignEdit` | callable | حفظ تعديل الحملة (`campaign_edit_save.js`). بيرفض أي حقل ما يعرفهوش، وعمره ما بيكتب رصيد (TAG-155) |
